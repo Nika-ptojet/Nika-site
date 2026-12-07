@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  font-family: 'Nunito', sans-serif;
+  color: #0b2e33;
+  overflow: hidden; /* le site est composé d'écrans fixes */
+}
