@@ -19,14 +19,14 @@ export default function AssistantBubble({ screen, message, id, compact = false }
 
   return (
     <div key={id ?? screen} className="animate-pop flex w-full max-w-2xl flex-col gap-3 self-center">
-      <div className="flex items-end gap-3 text-left">
-        <Avatar className={compact ? 'h-10 w-10 shrink-0 md:h-16 md:w-16' : 'h-16 w-16 shrink-0 md:h-24 md:w-24'} />
+      <div className="flex items-end gap-2 text-left md:gap-3">
+        <Avatar className={compact ? 'h-9 w-9 shrink-0 md:h-16 md:w-16' : 'h-14 w-14 shrink-0 md:h-24 md:w-24'} />
         <div
-          className={`overflow-y-auto rounded-3xl border-2 border-brand-soft bg-white shadow-lg shadow-brand/20 ${
-            compact ? 'max-h-[20dvh] px-4 py-2 text-sm md:text-base' : 'max-h-[42dvh] px-5 py-4'
+          className={`no-scrollbar overflow-y-auto rounded-3xl border-2 border-brand-soft bg-white shadow-lg shadow-brand/20 ${
+            compact ? 'max-h-[18dvh] px-3 py-2 text-[13px] leading-snug md:max-h-[20dvh] md:px-4 md:text-base' : 'max-h-[34dvh] px-4 py-3 text-sm md:max-h-[42dvh] md:px-5 md:py-4 md:text-base'
           }`}
         >
-          {msg.title && <p className="mb-0.5 font-bold">{msg.title}</p>}
+          {msg.title && <p className={`mb-0.5 font-bold ${compact ? 'hidden md:block' : ''}`}>{msg.title}</p>}
           <p className="leading-snug">{msg.text}</p>
           {msg.items && (
             <ul className="mt-2 space-y-1 text-sm leading-snug">

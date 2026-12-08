@@ -6,7 +6,7 @@ export default function Bunting() {
     <svg
       viewBox="0 0 1280 70"
       preserveAspectRatio="none"
-      className="pointer-events-none absolute left-0 top-0 h-12 w-full opacity-35"
+      className="pointer-events-none absolute left-0 top-0 h-8 w-full opacity-35 md:h-12"
       aria-hidden="true"
     >
       <path d="M0 10Q640 70 1280 10" stroke="#0B2E33" fill="none" />

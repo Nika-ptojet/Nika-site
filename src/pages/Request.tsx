@@ -112,7 +112,7 @@ export default function Request() {
             type="button"
             onClick={prev}
             disabled={index === 0 || sending}
-            className="rounded-full border-2 border-brand-deep bg-white px-5 py-2.5 font-bold text-brand-deep disabled:opacity-40"
+            className="rounded-full border-2 border-brand-deep bg-white px-4 py-2 text-sm font-bold text-brand-deep disabled:opacity-40 md:px-5 md:py-2.5 md:text-base"
           >
             ← Retour
           </button>
@@ -131,12 +131,12 @@ export default function Request() {
               type="button"
               onClick={submit}
               disabled={sending}
-              className="rounded-full bg-brand-deep px-6 py-3 font-bold text-white disabled:opacity-60"
+              className="rounded-full bg-brand-deep px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60 md:px-6 md:py-3 md:text-base"
             >
               {sending ? 'Envoi…' : status === 'error' ? 'Réessayer' : 'Envoyer ma demande'}
             </button>
           ) : (
-            <button type="button" onClick={next} className="rounded-full bg-brand-deep px-6 py-3 font-bold text-white">
+            <button type="button" onClick={next} className="rounded-full bg-brand-deep px-5 py-2.5 text-sm font-bold text-white md:px-6 md:py-3 md:text-base">
               Suivant →
             </button>
           )}

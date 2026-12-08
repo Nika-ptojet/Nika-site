@@ -23,9 +23,9 @@ export default function StepView({ id, form, update, models, blocked, sendInfo }
   return (
     <div
       key={blocked?.count ?? 0}
-      className={`rounded-3xl border-2 border-brand-soft bg-white p-4 shadow-md md:p-6 ${blocked ? 'animate-shake' : ''}`}
+      className={`rounded-3xl border-2 border-brand-soft bg-white p-3 shadow-md md:p-6 ${blocked ? 'animate-shake' : ''}`}
     >
-      <h2 className="mb-3 font-display text-2xl md:text-3xl">{STEP_MESSAGES[id].title}</h2>
+      <h2 className="mb-2 font-display text-xl md:mb-3 md:text-3xl">{STEP_MESSAGES[id].title}</h2>
       <div className="space-y-3">{body()}</div>
       {blocked && <p className="mt-3 font-bold text-berry">{blocked.msg}</p>}
     </div>
