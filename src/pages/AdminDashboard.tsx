@@ -5,9 +5,10 @@ import RequestsPanel from '@/features/admin/requests/RequestsPanel';
 import NotesPanel from '@/features/admin/notes/NotesPanel';
 import AppointmentsPanel from '@/features/admin/appointments/AppointmentsPanel';
 import GalleryPanel from '@/features/admin/gallery/GalleryPanel';
+import SuggestionsPanel from '@/features/admin/suggestions/SuggestionsPanel';
 import { btnGhost } from '@/features/admin/ui';
 
-type Tab = 'requests' | 'notes' | 'appointments' | 'gallery';
+type Tab = 'requests' | 'notes' | 'appointments' | 'gallery' | 'suggestions';
 
 export default function AdminDashboard() {
   const { user, logout } = useAuth();
@@ -19,6 +20,7 @@ export default function AdminDashboard() {
     { id: 'notes', label: 'Points du jour' },
     { id: 'appointments', label: 'Rappels & prestations' },
     { id: 'gallery', label: 'Galerie' },
+    { id: 'suggestions', label: 'Suggestions' },
   ];
 
   return (
@@ -49,6 +51,7 @@ export default function AdminDashboard() {
         {tab === 'notes' && <NotesPanel />}
         {tab === 'appointments' && <AppointmentsPanel />}
         {tab === 'gallery' && <GalleryPanel />}
+        {tab === 'suggestions' && <SuggestionsPanel />}
       </main>
     </div>
   );

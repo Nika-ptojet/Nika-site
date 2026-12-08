@@ -1,20 +1,15 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { Navigate, createBrowserRouter } from 'react-router-dom';
 import Home from '@/pages/Home';
-import ComingSoon from '@/pages/ComingSoon';
+import Faq from '@/pages/Faq';
+import History from '@/pages/History';
+import Partners from '@/pages/Partners';
+import Contact from '@/pages/Contact';
 import GalleryCategories from '@/pages/GalleryCategories';
 import GalleryViewer from '@/pages/GalleryViewer';
 import Request from '@/pages/Request';
 import AdminLogin from '@/pages/AdminLogin';
 import AdminDashboard from '@/pages/AdminDashboard';
 import { AdminRoot, RequireAdmin } from '@/app/AdminRoutes';
-
-// Pages encore vides : elles seront remplacées une à une dans les phases suivantes.
-const PLACEHOLDERS = [
-  { path: '/histoire', title: 'Histoire de NIKA DECO' },
-  { path: '/faq', title: 'FAQ' },
-  { path: '/partenaires', title: 'Partenaires' },
-  { path: '/contact', title: 'Contact & suggestion' },
-];
 
 export const router = createBrowserRouter([
   { path: '/', element: <Home /> },
@@ -36,5 +31,9 @@ export const router = createBrowserRouter([
       },
     ],
   },
-  ...PLACEHOLDERS.map((p) => ({ path: p.path, element: <ComingSoon title={p.title} /> })),
+  { path: '/histoire', element: <History /> },
+  { path: '/faq', element: <Faq /> },
+  { path: '/partenaires', element: <Partners /> },
+  { path: '/contact', element: <Contact /> },
+  { path: '*', element: <Navigate to="/" replace /> },
 ]);
