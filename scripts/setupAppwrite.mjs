@@ -123,7 +123,7 @@ const BUCKETS = [
     name: 'Fichiers NIKA DECO',
     permissions: PERMS.publicCreate,
     fileSecurity: true,
-    maximumFileSize: 50 * MB,
+    maximumFileSize: 50_000_000,
     allowedFileExtensions: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'mp4', 'mov', 'webm', 'pdf', 'doc', 'docx'],
   },
 ];

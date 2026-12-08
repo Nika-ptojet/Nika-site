@@ -1,12 +1,14 @@
-import FixedScreen from '@/components/layout/FixedScreen';
+import AppShell from '@/components/layout/AppShell';
+import AssistantBubble from '@/assistant/AssistantBubble';
 
 export default function Home() {
   return (
-    <FixedScreen>
-      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <h1 className="font-display text-4xl text-ink">NIKA DECO</h1>
-        <p className="text-brand-deep">Phase 1 : le projet démarre. L'accueil arrive en phase 3.</p>
+    // Déposer une photo de vos réalisations dans public/images/home-bg.jpg pour l'afficher en fond.
+    <AppShell backdrop="/images/home-bg.jpg">
+      <div className="flex flex-col items-center gap-4 text-center">
+        <h1 className="font-display text-3xl leading-tight text-ink md:text-5xl">Bienvenue chez NIKA DECO</h1>
+        <AssistantBubble screen="home" />
       </div>
-    </FixedScreen>
+    </AppShell>
   );
 }

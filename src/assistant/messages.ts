@@ -1,0 +1,64 @@
+// Tous les messages de l'assistant sont écrits ici, à l'avance (pas d'IA).
+// Pour modifier un texte : changer la valeur ci-dessous, sans toucher aux composants.
+
+export type ScreenId =
+  | 'home'
+  | 'gallery.categories'
+  | 'gallery.viewer'
+  | 'request.intro'
+  | 'request.blocked'
+  | 'request.done'
+  | 'info.coming';
+
+export interface AssistantChoice {
+  label: string;
+  to: string;
+}
+export interface AssistantItem {
+  label: string;
+  desc: string;
+}
+export interface AssistantMessage {
+  title?: string;
+  text: string;
+  items?: AssistantItem[];
+  choices?: AssistantChoice[];
+}
+
+export const MESSAGES: Record<ScreenId, AssistantMessage> = {
+  home: {
+    title: 'Bonjour, je suis Nika !',
+    text: 'Que souhaitez-vous aujourd’hui ? Choisissez une prestation :',
+    items: [
+      { label: 'Décoration', desc: 'on embellit votre espace pour l’occasion.' },
+      { label: 'Événement', desc: 'on organise votre fête de A à Z.' },
+      { label: 'Petites prestations', desc: 'mascotte, emballage cadeau, bouquets, coffret d’argent.' },
+    ],
+    choices: [
+      { label: 'Décoration', to: '/demande?categorie=decoration' },
+      { label: 'Événement', to: '/demande?categorie=evenement' },
+      { label: 'Petites prestations', to: '/demande?categorie=petites_prestations' },
+    ],
+  },
+  'gallery.categories': {
+    title: 'Nos modèles',
+    text: 'Choisissez une catégorie pour découvrir nos réalisations.',
+  },
+  'gallery.viewer': {
+    text: 'Glissez vers la gauche pour voir la suite. Un modèle vous plaît ? Ajoutez-le à votre demande.',
+  },
+  'request.intro': {
+    title: 'Votre demande',
+    text: 'Je vous guide pas à pas. Répondez à chaque question puis glissez vers la gauche.',
+  },
+  'request.blocked': {
+    text: 'Il manque une information obligatoire. Revenons-y avant de continuer.',
+  },
+  'request.done': {
+    title: 'Merci !',
+    text: 'Votre demande est prête. Elle va être envoyée par WhatsApp pour que nous poursuivions l’échange.',
+  },
+  'info.coming': {
+    text: 'Cette page arrive très bientôt. En attendant, vous pouvez nous écrire sur WhatsApp.',
+  },
+};

@@ -13,3 +13,17 @@ body {
   color: #0b2e33;
   overflow: hidden; /* le site est composé d'écrans fixes */
 }
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-pop {
+  animation: pop 0.4s ease-out both;
+}
