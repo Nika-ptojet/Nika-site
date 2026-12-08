@@ -1,0 +1,135 @@
+diff --git a/docs/APPWRITE.md b/docs/APPWRITE.md
+index 913d61a..2c9908f 100644
+--- a/docs/APPWRITE.md
++++ b/docs/APPWRITE.md
+@@ -8,7 +8,7 @@ Console Appwrite → Overview → Integrations → API keys → Create. Scopes :
+ ```bash
+ export APPWRITE_ENDPOINT="https://fra.cloud.appwrite.io/v1"
+ export APPWRITE_PROJECT_ID="6b16cc85001ccfd06c54"
+-export APPWRITE_DATABASE_ID="nika_deco"
++export APPWRITE_DATABASE_ID="<ID de votre base existante>"
+ node scripts/setupAppwrite.mjs --dry     # contrôle seulement
+ read -rsp "Clé API temporaire : " APPWRITE_API_KEY; export APPWRITE_API_KEY; echo
+ node scripts/setupAppwrite.mjs
+@@ -19,3 +19,7 @@ unset APPWRITE_API_KEY
+ - **Auth → Create user** (e-mail + mot de passe de la gérante/assistant), puis dans la fiche de l'utilisateur ajouter le **label `admin`**.
+ - **Overview → Add platform → Web** : `localhost` (développement) et le domaine Netlify (`xxx.netlify.app`), sinon le navigateur est bloqué (CORS).
+ - **Auth → Security** : désactiver les inscriptions publiques si l'option est active.
++
++## Offre gratuite
++Une seule base et un seul bucket (`nika-files`) : le script réutilise la base existante. Pour la galerie, l'admin envoie ses
++fichiers avec la permission `read("any")` sur chaque fichier ; les fichiers des clients restent lisibles par l'admin seulement.
+diff --git a/scripts/setupAppwrite.mjs b/scripts/setupAppwrite.mjs
+index f97cbf4..86d49d1 100644
+--- a/scripts/setupAppwrite.mjs
++++ b/scripts/setupAppwrite.mjs
+@@ -2,7 +2,7 @@
+ // NIKA DECO — crée la base, les tables, colonnes, index et buckets dans Appwrite.
+ // Relançable sans risque : ce qui existe déjà est ignoré.
+ //
+-// Variables : APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, APPWRITE_API_KEY, APPWRITE_DATABASE_ID (défaut : nika_deco)
++// Variables : APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, APPWRITE_API_KEY, APPWRITE_DATABASE_ID (ID de votre base existante)
+ // Usage : node scripts/setupAppwrite.mjs --dry   (affiche le plan, n'écrit rien)
+ //         node scripts/setupAppwrite.mjs         (applique)
+ 
+@@ -11,6 +11,7 @@ const ENDPOINT = (process.env.APPWRITE_ENDPOINT || '').replace(/\/$/, '');
+ const PROJECT = process.env.APPWRITE_PROJECT_ID;
+ const KEY = process.env.APPWRITE_API_KEY;
+ const DB = process.env.APPWRITE_DATABASE_ID || 'nika_deco';
++if (!DRY && !process.env.APPWRITE_DATABASE_ID) console.warn('APPWRITE_DATABASE_ID absent : utilisation de "nika_deco".');
+ 
+ if (!DRY && (!ENDPOINT || !PROJECT || !KEY)) {
+   console.error('Manque APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID ou APPWRITE_API_KEY.');
+@@ -48,7 +49,7 @@ const TABLES = [
+       s('location', 300),
+       dt('desired_date'),
+       s('desired_time', 10),
+-      s('file_ids', 36, false, { array: true }), // fichiers du bucket client-uploads
++      s('file_ids', 36, false, { array: true }), // fichiers du bucket nika-files
+       s('model_refs', 36, false, { array: true }), // ids de gallery_items choisis
+       s('source', 20, false, { default: 'site' }), // site | whatsapp
+       s('status', 20, false, { default: 'nouvelle' }), // nouvelle | en_cours | terminee
+@@ -100,7 +101,7 @@ const TABLES = [
+       s('title', 150, true),
+       s('category', 30, true), // decoration | evenement | fleurs | petites_prestations
+       s('media_type', 10, true), // image | video
+-      s('file_id', 36, true), // fichier du bucket gallery
++      s('file_id', 36, true), // fichier du bucket nika-files (envoyé avec read("any"))
+       s('description', 1000),
+       int('position', 0, 0, 100000),
+       bool('published', true),
+@@ -113,20 +114,17 @@ const TABLES = [
+ ];
+ 
+ const MB = 1024 * 1024;
++// Offre gratuite : un seul bucket. Il sert aux fichiers des clients ET à la galerie.
++// Droits du bucket : tout le monde peut déposer, seul l'admin peut tout lire/modifier.
++// Les fichiers de la galerie sont envoyés par l'admin avec la permission read("any") sur le fichier.
+ const BUCKETS = [
+   {
+-    id: 'client-uploads',
+-    name: 'Fichiers des clients',
++    id: 'nika-files',
++    name: 'Fichiers NIKA DECO',
+     permissions: PERMS.publicCreate,
++    fileSecurity: true,
+     maximumFileSize: 50 * MB,
+-    allowedFileExtensions: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'mp4', 'mov', 'pdf', 'doc', 'docx'],
+-  },
+-  {
+-    id: 'gallery',
+-    name: 'Galerie NIKA DECO',
+-    permissions: PERMS.publicRead,
+-    maximumFileSize: 50 * MB,
+-    allowedFileExtensions: ['jpg', 'jpeg', 'png', 'webp', 'mp4', 'webm'],
++    allowedFileExtensions: ['jpg', 'jpeg', 'png', 'webp', 'heic', 'mp4', 'mov', 'webm', 'pdf', 'doc', 'docx'],
+   },
+ ];
+ 
+@@ -172,7 +170,20 @@ async function waitColumns(table, keys) {
+ async function main() {
+   console.log(DRY ? 'MODE CONTRÔLE : rien n\'est écrit.\n' : `Projet ${PROJECT} — base "${DB}"\n`);
+ 
+-  await ensure(`Base de données ${DB}`, () => api('POST', '/tablesdb', { databaseId: DB, name: 'NIKA DECO' }));
++  // L'offre gratuite n'autorise qu'une base : si elle existe déjà (créée dans la console), on la réutilise.
++  let dbExists = false;
++  if (!DRY) {
++    try {
++      await api('GET', `/tablesdb/${DB}`);
++      dbExists = true;
++      console.log(`  = Base de données ${DB} (existante, réutilisée)`);
++    } catch (e) {
++      if (e.status !== 404) throw new Error(`Lecture de la base ${DB} : ${e.message}`);
++    }
++  }
++  if (!dbExists) {
++    await ensure(`Base de données ${DB}`, () => api('POST', '/tablesdb', { databaseId: DB, name: 'NIKA DECO' }));
++  }
+ 
+   for (const t of TABLES) {
+     console.log(`\nTable ${t.id}`);
+@@ -198,7 +209,7 @@ async function main() {
+     console.log(`\nBucket ${b.id}`);
+     await ensure('bucket', () =>
+       api('POST', '/storage/buckets', {
+-        bucketId: b.id, name: b.name, permissions: b.permissions, fileSecurity: false, enabled: true,
++        bucketId: b.id, name: b.name, permissions: b.permissions, fileSecurity: b.fileSecurity, enabled: true,
+         maximumFileSize: b.maximumFileSize, allowedFileExtensions: b.allowedFileExtensions,
+         compression: 'none', encryption: true, antivirus: true,
+       }),
+diff --git a/src/lib/constants.ts b/src/lib/constants.ts
+index ac76a15..052671f 100644
+--- a/src/lib/constants.ts
++++ b/src/lib/constants.ts
+@@ -10,9 +10,7 @@ export const TABLES = {
+   galleryItems: 'gallery_items',
+ } as const;
+ 
+-export const BUCKETS = {
+-  clientUploads: 'client-uploads',
+-  gallery: 'gallery',
+-} as const;
++// Offre gratuite Appwrite : un seul bucket pour les fichiers clients et la galerie.
++export const BUCKET_FILES = 'nika-files';
+ 
+ export type RequestStatus = 'nouvelle' | 'en_cours' | 'terminee';

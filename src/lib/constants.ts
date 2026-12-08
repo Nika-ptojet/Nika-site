@@ -10,9 +10,7 @@ export const TABLES = {
   galleryItems: 'gallery_items',
 } as const;
 
-export const BUCKETS = {
-  clientUploads: 'client-uploads',
-  gallery: 'gallery',
-} as const;
+// Offre gratuite Appwrite : un seul bucket pour les fichiers clients et la galerie.
+export const BUCKET_FILES = 'nika-files';
 
 export type RequestStatus = 'nouvelle' | 'en_cours' | 'terminee';
