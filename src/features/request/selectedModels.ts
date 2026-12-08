@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-// Modèles choisis dans la galerie, gardés pour la demande de prestation (phase 5).
+// Modèles choisis dans la galerie, gardés pour la demande de prestation.
+// localStorage + événement « storage » : la galerie peut s'ouvrir dans un autre onglet sans perdre le formulaire.
 export interface SelectedModel {
   id: string;
   title: string;
@@ -11,7 +12,7 @@ const listeners = new Set<() => void>();
 
 function read(): SelectedModel[] {
   try {
-    return JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as SelectedModel[];
+    return JSON.parse(localStorage.getItem(KEY) ?? '[]') as SelectedModel[];
   } catch {
     return [];
   }
@@ -22,11 +23,20 @@ let cache: SelectedModel[] = read();
 function write(next: SelectedModel[]) {
   cache = next;
   try {
-    sessionStorage.setItem(KEY, JSON.stringify(next));
+    localStorage.setItem(KEY, JSON.stringify(next));
   } catch {
     /* stockage indisponible : on garde la sélection en mémoire */
   }
   listeners.forEach((l) => l());
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === KEY) {
+      cache = read();
+      listeners.forEach((l) => l());
+    }
+  });
 }
 
 export function toggleModel(model: SelectedModel) {

@@ -1,0 +1,1001 @@
+diff --git a/src/app/router.tsx b/src/app/router.tsx
+index b0b24c5..342a0a6 100644
+--- a/src/app/router.tsx
++++ b/src/app/router.tsx
+@@ -3,10 +3,10 @@ import Home from '@/pages/Home';
+ import ComingSoon from '@/pages/ComingSoon';
+ import GalleryCategories from '@/pages/GalleryCategories';
+ import GalleryViewer from '@/pages/GalleryViewer';
++import Request from '@/pages/Request';
+ 
+ // Pages encore vides : elles seront remplacées une à une dans les phases suivantes.
+ const PLACEHOLDERS = [
+-  { path: '/demande', title: 'Demander une prestation' },
+   { path: '/histoire', title: 'Histoire de NIKA DECO' },
+   { path: '/faq', title: 'FAQ' },
+   { path: '/partenaires', title: 'Partenaires' },
+@@ -15,6 +15,7 @@ const PLACEHOLDERS = [
+ 
+ export const router = createBrowserRouter([
+   { path: '/', element: <Home /> },
++  { path: '/demande', element: <Request /> },
+   { path: '/modeles', element: <GalleryCategories /> },
+   { path: '/modeles/:category', element: <GalleryViewer /> },
+   ...PLACEHOLDERS.map((p) => ({ path: p.path, element: <ComingSoon title={p.title} /> })),
+diff --git a/src/assistant/AssistantBubble.tsx b/src/assistant/AssistantBubble.tsx
+index 7d1bcf7..0142d41 100644
+--- a/src/assistant/AssistantBubble.tsx
++++ b/src/assistant/AssistantBubble.tsx
+@@ -1,18 +1,32 @@
+ import { Link } from 'react-router-dom';
+ import Avatar from '@/components/brand/Avatar';
+-import { useAssistant } from '@/assistant/useAssistant';
+-import type { ScreenId } from '@/assistant/messages';
++import { MESSAGES, type AssistantMessage, type ScreenId } from '@/assistant/messages';
+ 
+-export default function AssistantBubble({ screen }: { screen: ScreenId }) {
+-  const msg = useAssistant(screen);
++interface Props {
++  /** Écran dont on affiche le message prédéfini (messages.ts)… */
++  screen?: ScreenId;
++  /** …ou un message fourni directement (étapes du formulaire). */
++  message?: AssistantMessage;
++  /** Change à chaque nouveau message pour rejouer l'animation. */
++  id?: string;
++  /** Version réduite pour les écrans chargés. */
++  compact?: boolean;
++}
++
++export default function AssistantBubble({ screen, message, id, compact = false }: Props) {
++  const msg = message ?? (screen ? MESSAGES[screen] : undefined);
++  if (!msg) return null;
+ 
+   return (
+-    // key = écran : le message se rejoue à chaque changement d'écran
+-    <div key={screen} className="animate-pop flex w-full max-w-2xl flex-col gap-3">
++    <div key={id ?? screen} className="animate-pop flex w-full max-w-2xl flex-col gap-3 self-center">
+       <div className="flex items-end gap-3 text-left">
+-        <Avatar className="h-16 w-16 shrink-0 md:h-24 md:w-24" />
+-        <div className="max-h-[42dvh] overflow-y-auto rounded-3xl border-2 border-brand-soft bg-white px-5 py-4 shadow-lg shadow-brand/20">
+-          {msg.title && <p className="mb-1 font-bold">{msg.title}</p>}
++        <Avatar className={compact ? 'h-10 w-10 shrink-0 md:h-16 md:w-16' : 'h-16 w-16 shrink-0 md:h-24 md:w-24'} />
++        <div
++          className={`overflow-y-auto rounded-3xl border-2 border-brand-soft bg-white shadow-lg shadow-brand/20 ${
++            compact ? 'max-h-[20dvh] px-4 py-2 text-sm md:text-base' : 'max-h-[42dvh] px-5 py-4'
++          }`}
++        >
++          {msg.title && <p className="mb-0.5 font-bold">{msg.title}</p>}
+           <p className="leading-snug">{msg.text}</p>
+           {msg.items && (
+             <ul className="mt-2 space-y-1 text-sm leading-snug">
+diff --git a/src/components/swipe/SwipeStepper.tsx b/src/components/swipe/SwipeStepper.tsx
+new file mode 100644
+index 0000000..ed25441
+--- /dev/null
++++ b/src/components/swipe/SwipeStepper.tsx
+@@ -0,0 +1,49 @@
++import { Children, useRef, type ReactNode } from 'react';
++
++interface Props {
++  index: number;
++  onSwipeNext: () => void; // appelé par un glissement vers la gauche (le parent valide l'étape)
++  onSwipePrev: () => void;
++  children: ReactNode;
++  className?: string;
++}
++
++// Écrans en ligne, affichés un par un. Le parent décide si l'on peut avancer (champs obligatoires).
++export default function SwipeStepper({ index, onSwipeNext, onSwipePrev, children, className = '' }: Props) {
++  const slides = Children.toArray(children);
++  const start = useRef<{ x: number; y: number } | null>(null);
++
++  return (
++    <div
++      className={`overflow-hidden ${className}`}
++      onTouchStart={(e) => {
++        const t = e.touches[0];
++        start.current = { x: t.clientX, y: t.clientY };
++      }}
++      onTouchEnd={(e) => {
++        if (!start.current) return;
++        const t = e.changedTouches[0];
++        const dx = t.clientX - start.current.x;
++        const dy = t.clientY - start.current.y;
++        start.current = null;
++        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
++          if (dx < 0) onSwipeNext();
++          else onSwipePrev();
++        }
++      }}
++    >
++      <div className="flex h-full transition-transform duration-300 ease-out" style={{ transform: `translateX(-${index * 100}%)` }}>
++        {slides.map((s, i) => (
++          <div
++            key={i}
++            aria-hidden={i !== index}
++            className="h-full w-full shrink-0 overflow-y-auto px-1"
++            style={{ visibility: i === index ? 'visible' : 'hidden', transition: `visibility 0s linear ${i === index ? '0s' : '0.3s'}` }}
++          >
++            {s}
++          </div>
++        ))}
++      </div>
++    </div>
++  );
++}
+diff --git a/src/components/ui/Field.tsx b/src/components/ui/Field.tsx
+new file mode 100644
+index 0000000..8c5a6bf
+--- /dev/null
++++ b/src/components/ui/Field.tsx
+@@ -0,0 +1,16 @@
++import type { ReactNode } from 'react';
++
++export const inputClass =
++  'w-full rounded-2xl border-2 border-brand-soft bg-white px-4 py-3 outline-none focus:border-brand-deep';
++
++export default function Field({ label, required, children }: { label: string; required?: boolean; children: ReactNode }) {
++  return (
++    <label className="block">
++      <span className="mb-1 block text-sm font-bold">
++        {label}
++        {required && <span className="text-berry"> *</span>}
++      </span>
++      {children}
++    </label>
++  );
++}
+diff --git a/src/components/ui/FileDrop.tsx b/src/components/ui/FileDrop.tsx
+new file mode 100644
+index 0000000..805b543
+--- /dev/null
++++ b/src/components/ui/FileDrop.tsx
+@@ -0,0 +1,90 @@
++import { useEffect, useState } from 'react';
++
++const MAX_BYTES = 50_000_000; // limite du bucket (offre gratuite)
++const ALLOWED = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'mp4', 'mov', 'webm', 'pdf', 'doc', 'docx'];
++
++interface Props {
++  label: string;
++  hint?: string;
++  accept: string;
++  files: File[];
++  onChange: (files: File[]) => void;
++  max?: number;
++  required?: boolean;
++}
++
++function Thumb({ file, onRemove }: { file: File; onRemove: () => void }) {
++  const [url, setUrl] = useState<string | null>(null);
++  useEffect(() => {
++    if (!file.type.startsWith('image/')) return;
++    const u = URL.createObjectURL(file);
++    setUrl(u);
++    return () => URL.revokeObjectURL(u);
++  }, [file]);
++
++  return (
++    <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-brand-soft text-center text-[11px] font-bold text-brand-deep">
++      {url ? (
++        <img src={url} alt={file.name} className="h-full w-full object-cover" />
++      ) : (
++        <span className="flex h-full items-center justify-center break-all p-1">{file.name.slice(-14)}</span>
++      )}
++      <button
++        type="button"
++        aria-label={`Retirer ${file.name}`}
++        onClick={onRemove}
++        className="absolute right-0.5 top-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-white"
++      >
++        ×
++      </button>
++    </div>
++  );
++}
++
++export default function FileDrop({ label, hint, accept, files, onChange, max = 10, required }: Props) {
++  const [msg, setMsg] = useState('');
++
++  const add = (list: FileList | null) => {
++    if (!list) return;
++    const next = [...files];
++    let m = '';
++    for (const f of Array.from(list)) {
++      const ext = f.name.split('.').pop()?.toLowerCase() ?? '';
++      if (!ALLOWED.includes(ext)) m = `Format non accepté : « ${f.name} ».`;
++      else if (f.size > MAX_BYTES) m = `« ${f.name} » dépasse 50 Mo.`;
++      else if (next.length >= max) m = `Maximum ${max} fichiers.`;
++      else next.push(f);
++    }
++    setMsg(m);
++    onChange(next);
++  };
++
++  return (
++    <div>
++      <p className="mb-1 text-sm font-bold">
++        {label}
++        {required && <span className="text-berry"> *</span>}
++      </p>
++      {hint && <p className="mb-2 text-sm text-ink/70">{hint}</p>}
++      <div className="flex flex-wrap items-center gap-2">
++        <label className="flex h-20 w-28 cursor-pointer items-center justify-center rounded-2xl border-2 border-dashed border-brand-deep px-2 text-center text-sm font-bold text-brand-deep">
++          <input
++            type="file"
++            accept={accept}
++            multiple
++            className="sr-only"
++            onChange={(e) => {
++              add(e.target.files);
++              e.target.value = '';
++            }}
++          />
++          + Ajouter
++        </label>
++        {files.map((f, i) => (
++          <Thumb key={`${f.name}-${i}`} file={f} onRemove={() => onChange(files.filter((_, j) => j !== i))} />
++        ))}
++      </div>
++      {msg && <p className="mt-1 text-sm font-bold text-berry">{msg}</p>}
++    </div>
++  );
++}
+diff --git a/src/features/request/StepView.tsx b/src/features/request/StepView.tsx
+new file mode 100644
+index 0000000..0a95045
+--- /dev/null
++++ b/src/features/request/StepView.tsx
+@@ -0,0 +1,203 @@
++import { Link } from 'react-router-dom';
++import Field, { inputClass } from '@/components/ui/Field';
++import FileDrop from '@/components/ui/FileDrop';
++import { STEP_MESSAGES } from '@/features/request/stepMessages';
++import { CATEGORY_LABEL, SERVICES } from '@/features/request/labels';
++import { summaryLines } from '@/features/request/requestService';
++import { toggleModel, type SelectedModel } from '@/features/request/selectedModels';
++import type { FormState, StepId, UpdateForm } from '@/features/request/types';
++import type { Category } from '@/types';
++
++interface Props {
++  id: StepId;
++  form: FormState;
++  update: UpdateForm;
++  models: SelectedModel[];
++  blocked: { msg: string; count: number } | null; // non nul seulement pour l'étape affichée
++  sendInfo?: string; // texte d'avancement pendant l'envoi
++}
++
++const today = () => new Date().toISOString().slice(0, 10);
++
++export default function StepView({ id, form, update, models, blocked, sendInfo }: Props) {
++  return (
++    <div
++      key={blocked?.count ?? 0}
++      className={`rounded-3xl border-2 border-brand-soft bg-white p-4 shadow-md md:p-6 ${blocked ? 'animate-shake' : ''}`}
++    >
++      <h2 className="mb-3 font-display text-2xl md:text-3xl">{STEP_MESSAGES[id].title}</h2>
++      <div className="space-y-3">{body()}</div>
++      {blocked && <p className="mt-3 font-bold text-berry">{blocked.msg}</p>}
++    </div>
++  );
++
++  function body() {
++    switch (id) {
++      case 'category':
++        return (Object.keys(CATEGORY_LABEL) as Category[]).map((c) => (
++          <button
++            key={c}
++            type="button"
++            onClick={() => update('category', c)}
++            className={`w-full rounded-2xl border-2 px-4 py-3 text-left font-bold ${
++              form.category === c ? 'border-brand-deep bg-brand-deep text-white' : 'border-brand-soft bg-white'
++            }`}
++          >
++            {CATEGORY_LABEL[c]}
++          </button>
++        ));
++      case 'space':
++        return (
++          <FileDrop
++            required
++            label="Photos ou vidéo de votre espace"
++            hint="Plusieurs photos bien éclairées, ou une courte vidéo (50 Mo maximum par fichier)."
++            accept="image/*,video/*"
++            files={form.spaceFiles}
++            onChange={(f) => update('spaceFiles', f)}
++          />
++        );
++      case 'idea':
++        return (
++          <>
++            <Field label="Ce que vous souhaitez" required={form.category === 'decoration'}>
++              <textarea
++                rows={3}
++                className={inputClass}
++                value={form.description}
++                onChange={(e) => update('description', e.target.value)}
++                placeholder="Couleurs, thème, ambiance…"
++              />
++            </Field>
++            <div>
++              <p className="mb-1 text-sm font-bold">Nos modèles choisis</p>
++              <div className="flex flex-wrap items-center gap-2">
++                {models.map((m) => (
++                  <button
++                    key={m.id}
++                    type="button"
++                    onClick={() => toggleModel(m)}
++                    className="rounded-full bg-brand-soft px-3 py-1.5 text-sm font-bold"
++                  >
++                    {m.title} ×
++                  </button>
++                ))}
++                <Link to="/modeles" target="_blank" className="rounded-full border-2 border-brand-deep px-3 py-1.5 text-sm font-bold text-brand-deep">
++                  Parcourir nos modèles (nouvel onglet)
++                </Link>
++              </div>
++            </div>
++            <FileDrop
++              label="Vos images d’inspiration (facultatif)"
++              accept="image/*"
++              files={form.refFiles}
++              onChange={(f) => update('refFiles', f)}
++            />
++          </>
++        );
++      case 'where_when':
++        return (
++          <>
++            <Field label="Lieu de la prestation" required>
++              <input className={inputClass} value={form.location} onChange={(e) => update('location', e.target.value)} placeholder="Quartier, ville, adresse…" />
++            </Field>
++            <div className="grid grid-cols-2 gap-3">
++              <Field label="Date" required>
++                <input type="date" min={today()} className={inputClass} value={form.date} onChange={(e) => update('date', e.target.value)} />
++              </Field>
++              <Field label="Heure" required>
++                <input type="time" className={inputClass} value={form.time} onChange={(e) => update('time', e.target.value)} />
++              </Field>
++            </div>
++          </>
++        );
++      case 'event_type':
++        return (
++          <>
++            <Field label="Type d’événement" required>
++              <input className={inputClass} value={form.eventType} onChange={(e) => update('eventType', e.target.value)} placeholder="Mariage, anniversaire, baptême…" />
++            </Field>
++            <FileDrop
++              label="Document de l’événement (facultatif)"
++              accept="image/*,.pdf,.doc,.docx"
++              files={form.docFiles}
++              max={3}
++              onChange={(f) => update('docFiles', f)}
++            />
++          </>
++        );
++      case 'event_when':
++        return (
++          <>
++            <div className="grid grid-cols-2 gap-3">
++              <Field label="Date" required>
++                <input type="date" min={today()} className={inputClass} value={form.date} onChange={(e) => update('date', e.target.value)} />
++              </Field>
++              <Field label="Heure (facultatif)">
++                <input type="time" className={inputClass} value={form.time} onChange={(e) => update('time', e.target.value)} />
++              </Field>
++            </div>
++            <Field label="Lieu de l’événement" required>
++              <input className={inputClass} value={form.location} onChange={(e) => update('location', e.target.value)} placeholder="Salle, quartier, ville…" />
++            </Field>
++          </>
++        );
++      case 'services':
++        return SERVICES.map((s) => {
++          const on = form.smallServices.includes(s.id);
++          return (
++            <label key={s.id} className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-brand-soft px-4 py-3 font-bold">
++              <input
++                type="checkbox"
++                className="h-5 w-5 accent-brand-deep"
++                checked={on}
++                onChange={() => update('smallServices', on ? form.smallServices.filter((x) => x !== s.id) : [...form.smallServices, s.id])}
++              />
++              {s.label}
++            </label>
++          );
++        });
++      case 'small_extra':
++        return (
++          <>
++            <div className="grid grid-cols-2 gap-3">
++              <Field label="Date (facultatif)">
++                <input type="date" min={today()} className={inputClass} value={form.date} onChange={(e) => update('date', e.target.value)} />
++              </Field>
++              <Field label="Lieu (facultatif)">
++                <input className={inputClass} value={form.location} onChange={(e) => update('location', e.target.value)} />
++              </Field>
++            </div>
++            <Field label="Précisions (facultatif)">
++              <textarea rows={3} className={inputClass} value={form.note} onChange={(e) => update('note', e.target.value)} />
++            </Field>
++          </>
++        );
++      case 'contact':
++        return (
++          <>
++            <Field label="Votre nom" required>
++              <input className={inputClass} value={form.clientName} onChange={(e) => update('clientName', e.target.value)} autoComplete="name" />
++            </Field>
++            <Field label="Votre numéro WhatsApp" required>
++              <input type="tel" className={inputClass} value={form.clientPhone} onChange={(e) => update('clientPhone', e.target.value)} autoComplete="tel" placeholder="+229 …" />
++            </Field>
++          </>
++        );
++      case 'review':
++        return (
++          <>
++            <dl className="space-y-1 text-sm md:text-base">
++              {summaryLines(form, models).map(([k, v]) => (
++                <div key={k} className="flex gap-2">
++                  <dt className="w-32 shrink-0 font-bold">{k}</dt>
++                  <dd className="min-w-0 break-words">{v}</dd>
++                </div>
++              ))}
++            </dl>
++            {sendInfo && <p className="font-bold text-brand-deep">{sendInfo}</p>}
++          </>
++        );
++    }
++  }
++}
+diff --git a/src/features/request/labels.ts b/src/features/request/labels.ts
+new file mode 100644
+index 0000000..12b0c99
+--- /dev/null
++++ b/src/features/request/labels.ts
+@@ -0,0 +1,17 @@
++import type { Category, SmallService } from '@/types';
++
++export const CATEGORY_LABEL: Record<Category, string> = {
++  decoration: 'Décoration',
++  evenement: 'Organisation d’événement',
++  petites_prestations: 'Petites prestations',
++};
++
++export const SERVICES: { id: SmallService; label: string }[] = [
++  { id: 'mascotte', label: 'Prestation de la mascotte' },
++  { id: 'emballage_cadeau', label: 'Emballage de cadeaux' },
++  { id: 'bouquet_synthetique', label: 'Bouquet de fleurs synthétiques' },
++  { id: 'bouquet_naturel', label: 'Bouquet de fleurs naturelles' },
++  { id: 'coffret_argent', label: 'Coffret d’argent' },
++];
++
++export const SERVICE_LABEL = Object.fromEntries(SERVICES.map((s) => [s.id, s.label])) as Record<SmallService, string>;
+diff --git a/src/features/request/requestService.ts b/src/features/request/requestService.ts
+new file mode 100644
+index 0000000..2e17a45
+--- /dev/null
++++ b/src/features/request/requestService.ts
+@@ -0,0 +1,86 @@
++import { ID, storage, tablesDB } from '@/lib/appwrite';
++import { BUCKET_FILES, DATABASE_ID, TABLES } from '@/lib/constants';
++import { whatsappLink } from '@/lib/whatsapp';
++import { CATEGORY_LABEL, SERVICE_LABEL } from '@/features/request/labels';
++import type { FormState } from '@/features/request/types';
++import type { SelectedModel } from '@/features/request/selectedModels';
++
++const frDate = (iso: string) => iso.split('-').reverse().join('/');
++const fileCount = (s: FormState) => s.spaceFiles.length + s.refFiles.length + s.docFiles.length;
++
++/** Récapitulatif lisible (écran de relecture et message WhatsApp). */
++export function summaryLines(s: FormState, models: SelectedModel[]): [string, string][] {
++  const out: [string, string][] = [];
++  if (s.category) out.push(['Prestation', CATEGORY_LABEL[s.category]]);
++  if (s.smallServices.length) out.push(['Services', s.smallServices.map((x) => SERVICE_LABEL[x]).join(', ')]);
++  if (s.eventType.trim()) out.push(['Événement', s.eventType.trim()]);
++  if (s.description.trim()) out.push(['Description', s.description.trim()]);
++  if (models.length) out.push(['Modèles choisis', models.map((m) => m.title).join(', ')]);
++  if (s.location.trim()) out.push(['Lieu', s.location.trim()]);
++  if (s.date) out.push(['Date', frDate(s.date) + (s.time ? ` à ${s.time}` : '')]);
++  if (s.note.trim()) out.push(['Précisions', s.note.trim()]);
++  if (fileCount(s)) out.push(['Fichiers joints', String(fileCount(s))]);
++  out.push(['Nom', s.clientName.trim()], ['Téléphone', s.clientPhone.trim()]);
++  return out;
++}
++
++export function buildWhatsAppText(s: FormState, models: SelectedModel[], requestId: string | null): string {
++  const lines = summaryLines(s, models).map(([k, v]) => `${k} : ${v.length > 500 ? v.slice(0, 500) + '…' : v}`);
++  return [
++    'Bonjour NIKA DECO, voici ma demande de prestation :',
++    ...lines,
++    ...(requestId ? [`Réf. demande : ${requestId}`] : []),
++  ].join('\n');
++}
++
++export const whatsappUrlFor = (s: FormState, models: SelectedModel[], requestId: string | null) =>
++  whatsappLink(buildWhatsAppText(s, models, requestId));
++
++/** Envoie les fichiers puis enregistre la demande. Renvoie l'identifiant de la demande. */
++export async function submitRequest(
++  s: FormState,
++  models: SelectedModel[],
++  onProgress: (done: number, total: number) => void,
++): Promise<string> {
++  const files = [...s.spaceFiles, ...s.refFiles, ...s.docFiles];
++  const fileIds: string[] = [];
++  for (let i = 0; i < files.length; i++) {
++    const uploaded = await storage.createFile({ bucketId: BUCKET_FILES, fileId: ID.unique(), file: files[i] });
++    fileIds.push(uploaded.$id);
++    onProgress(i + 1, files.length);
++  }
++
++  const description = [
++    s.description.trim(),
++    s.note.trim() && `Précisions : ${s.note.trim()}`,
++    files.length &&
++      `[Fichiers : espace ${s.spaceFiles.length}, inspiration ${s.refFiles.length}, document ${s.docFiles.length}]`,
++  ]
++    .filter(Boolean)
++    .join('\n')
++    .slice(0, 4900);
++
++  const data: Record<string, unknown> = {
++    category: s.category,
++    client_name: s.clientName.trim(),
++    client_phone: s.clientPhone.trim(),
++    source: 'site',
++    status: 'nouvelle',
++  };
++  if (s.smallServices.length) data.small_services = s.smallServices;
++  if (s.eventType.trim()) data.event_type = s.eventType.trim();
++  if (description) data.description = description;
++  if (s.location.trim()) data.location = s.location.trim();
++  if (s.date) data.desired_date = `${s.date}T00:00:00.000+00:00`;
++  if (s.time) data.desired_time = s.time;
++  if (fileIds.length) data.file_ids = fileIds;
++  if (models.length) data.model_refs = models.map((m) => m.id);
++
++  const row = await tablesDB.createRow({
++    databaseId: DATABASE_ID,
++    tableId: TABLES.requests,
++    rowId: ID.unique(),
++    data,
++  });
++  return row.$id;
++}
+diff --git a/src/features/request/selectedModels.ts b/src/features/request/selectedModels.ts
+index dbd43df..50d6d47 100644
+--- a/src/features/request/selectedModels.ts
++++ b/src/features/request/selectedModels.ts
+@@ -1,6 +1,7 @@
+ import { useSyncExternalStore } from 'react';
+ 
+-// Modèles choisis dans la galerie, gardés pour la demande de prestation (phase 5).
++// Modèles choisis dans la galerie, gardés pour la demande de prestation.
++// localStorage + événement « storage » : la galerie peut s'ouvrir dans un autre onglet sans perdre le formulaire.
+ export interface SelectedModel {
+   id: string;
+   title: string;
+@@ -11,7 +12,7 @@ const listeners = new Set<() => void>();
+ 
+ function read(): SelectedModel[] {
+   try {
+-    return JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as SelectedModel[];
++    return JSON.parse(localStorage.getItem(KEY) ?? '[]') as SelectedModel[];
+   } catch {
+     return [];
+   }
+@@ -22,13 +23,22 @@ let cache: SelectedModel[] = read();
+ function write(next: SelectedModel[]) {
+   cache = next;
+   try {
+-    sessionStorage.setItem(KEY, JSON.stringify(next));
++    localStorage.setItem(KEY, JSON.stringify(next));
+   } catch {
+     /* stockage indisponible : on garde la sélection en mémoire */
+   }
+   listeners.forEach((l) => l());
+ }
+ 
++if (typeof window !== 'undefined') {
++  window.addEventListener('storage', (e) => {
++    if (e.key === KEY) {
++      cache = read();
++      listeners.forEach((l) => l());
++    }
++  });
++}
++
+ export function toggleModel(model: SelectedModel) {
+   write(cache.some((m) => m.id === model.id) ? cache.filter((m) => m.id !== model.id) : [...cache, model]);
+ }
+diff --git a/src/features/request/stepMessages.ts b/src/features/request/stepMessages.ts
+new file mode 100644
+index 0000000..9135b9b
+--- /dev/null
++++ b/src/features/request/stepMessages.ts
+@@ -0,0 +1,49 @@
++import type { AssistantMessage } from '@/assistant/messages';
++import type { StepId } from '@/features/request/types';
++
++// Messages prédéfinis de l'assistant pour chaque étape du formulaire.
++export const STEP_MESSAGES: Record<StepId, AssistantMessage> = {
++  category: { title: 'Votre demande', text: 'Commençons : quelle prestation vous intéresse ?' },
++  space: {
++    title: 'Votre espace',
++    text: 'Envoyez plusieurs photos, ou une vidéo, qui montrent clairement l’espace à décorer. Cela nous évite beaucoup de questions.',
++  },
++  idea: {
++    title: 'Votre idée',
++    text: 'Décrivez ce que vous imaginez. Vous pouvez aussi choisir un de nos modèles ou ajouter vos propres images d’inspiration.',
++  },
++  where_when: {
++    title: 'Lieu, date et heure',
++    text: 'Où et quand souhaitez-vous la prestation ? Ces trois informations sont obligatoires.',
++  },
++  event_type: {
++    title: 'Votre événement',
++    text: 'De quel type d’événement s’agit-il ? Si vous avez un document qui le présente, vous pouvez le joindre.',
++  },
++  event_when: { title: 'Date et lieu', text: 'Indiquez la date et le lieu de l’événement.' },
++  services: { title: 'Petites prestations', text: 'Cochez ce qui vous intéresse. Vous pouvez en choisir plusieurs.' },
++  small_extra: {
++    title: 'Un détail à ajouter ?',
++    text: 'Date, lieu ou précisions : tout est facultatif ici. Vous pouvez passer à la suite.',
++  },
++  contact: {
++    title: 'Vos coordonnées',
++    text: 'Pour finir, votre nom et votre numéro. Nous vous répondrons sur WhatsApp.',
++  },
++  review: {
++    title: 'Tout est bon ?',
++    text: 'Relisez votre demande. Quand vous envoyez, elle est enregistrée puis vous continuez la discussion sur WhatsApp.',
++  },
++};
++
++export const REQUEST_MESSAGES: Record<'sending' | 'done' | 'error', AssistantMessage> = {
++  sending: { title: 'Envoi en cours', text: 'Je transmets votre demande et vos fichiers. Gardez cette page ouverte.' },
++  done: {
++    title: 'Merci !',
++    text: 'Votre demande est enregistrée. Appuyez sur le bouton vert pour continuer la discussion avec nous sur WhatsApp.',
++  },
++  error: {
++    title: 'Oups',
++    text: 'L’envoi a échoué. Vérifiez votre connexion et réessayez, ou envoyez votre demande directement sur WhatsApp.',
++  },
++};
+diff --git a/src/features/request/steps.ts b/src/features/request/steps.ts
+new file mode 100644
+index 0000000..847b54c
+--- /dev/null
++++ b/src/features/request/steps.ts
+@@ -0,0 +1,49 @@
++import type { Category } from '@/types';
++import type { FormState, StepId } from '@/features/request/types';
++
++/** Étapes du parcours selon la prestation. Le choix de la prestation n'apparaît que si elle n'est pas déjà connue. */
++export function stepsFor(category: Category | null, askCategory: boolean): StepId[] {
++  const body: StepId[] =
++    category === 'decoration'
++      ? ['space', 'idea', 'where_when']
++      : category === 'evenement'
++        ? ['event_type', 'event_when', 'idea']
++        : category === 'petites_prestations'
++          ? ['services', 'small_extra']
++          : [];
++  return [...(askCategory ? (['category'] as StepId[]) : []), ...body, 'contact', 'review'];
++}
++
++/** Renvoie le message à afficher si l'étape n'est pas complète, sinon null. */
++export function validate(step: StepId, s: FormState, modelCount: number): string | null {
++  switch (step) {
++    case 'category':
++      return s.category ? null : 'Choisissez une prestation.';
++    case 'space':
++      return s.spaceFiles.length > 0 ? null : 'Ajoutez au moins une photo ou une vidéo de votre espace.';
++    case 'idea':
++      if (s.category !== 'decoration') return null;
++      return s.description.trim() || modelCount > 0 || s.refFiles.length > 0
++        ? null
++        : 'Décrivez votre idée, choisissez un de nos modèles ou ajoutez une image d’inspiration.';
++    case 'where_when':
++      if (!s.location.trim()) return 'Indiquez le lieu de la prestation.';
++      if (!s.date) return 'Indiquez la date souhaitée.';
++      if (!s.time) return 'Indiquez l’heure souhaitée.';
++      return null;
++    case 'event_type':
++      return s.eventType.trim() ? null : 'Dites-nous de quel type d’événement il s’agit.';
++    case 'event_when':
++      if (!s.date) return 'Indiquez la date de l’événement.';
++      if (!s.location.trim()) return 'Indiquez le lieu de l’événement.';
++      return null;
++    case 'services':
++      return s.smallServices.length > 0 ? null : 'Cochez au moins une prestation.';
++    case 'contact':
++      if (s.clientName.trim().length < 2) return 'Indiquez votre nom.';
++      if (s.clientPhone.replace(/\D/g, '').length < 8) return 'Indiquez un numéro de téléphone valide.';
++      return null;
++    default:
++      return null;
++  }
++}
+diff --git a/src/features/request/types.ts b/src/features/request/types.ts
+new file mode 100644
+index 0000000..5aee744
+--- /dev/null
++++ b/src/features/request/types.ts
+@@ -0,0 +1,47 @@
++import type { Category, SmallService } from '@/types';
++
++export type StepId =
++  | 'category'
++  | 'space'
++  | 'idea'
++  | 'where_when'
++  | 'event_type'
++  | 'event_when'
++  | 'services'
++  | 'small_extra'
++  | 'contact'
++  | 'review';
++
++export interface FormState {
++  category: Category | null;
++  spaceFiles: File[]; // photos / vidéo de l'espace à décorer
++  refFiles: File[]; // images d'inspiration
++  docFiles: File[]; // document de l'événement
++  description: string;
++  eventType: string;
++  location: string;
++  date: string; // AAAA-MM-JJ
++  time: string; // HH:MM
++  smallServices: SmallService[];
++  note: string;
++  clientName: string;
++  clientPhone: string;
++}
++
++export const EMPTY_FORM: FormState = {
++  category: null,
++  spaceFiles: [],
++  refFiles: [],
++  docFiles: [],
++  description: '',
++  eventType: '',
++  location: '',
++  date: '',
++  time: '',
++  smallServices: [],
++  note: '',
++  clientName: '',
++  clientPhone: '',
++};
++
++export type UpdateForm = <K extends keyof FormState>(key: K, value: FormState[K]) => void;
+diff --git a/src/features/request/useRequestForm.ts b/src/features/request/useRequestForm.ts
+new file mode 100644
+index 0000000..6e3b593
+--- /dev/null
++++ b/src/features/request/useRequestForm.ts
+@@ -0,0 +1,47 @@
++import { useState } from 'react';
++import { useSearchParams } from 'react-router-dom';
++import { stepsFor, validate } from '@/features/request/steps';
++import { useSelectedModels } from '@/features/request/selectedModels';
++import { EMPTY_FORM, type FormState, type UpdateForm } from '@/features/request/types';
++import type { Category } from '@/types';
++
++const CATEGORIES: Category[] = ['decoration', 'evenement', 'petites_prestations'];
++
++export function useRequestForm() {
++  const [params] = useSearchParams();
++  const raw = params.get('categorie');
++  const preset = CATEGORIES.find((c) => c === raw) ?? null;
++
++  const [askCategory] = useState(preset === null);
++  const [form, setForm] = useState<FormState>({ ...EMPTY_FORM, category: preset });
++  const [index, setIndex] = useState(0);
++  const [blocked, setBlocked] = useState<{ msg: string; count: number } | null>(null);
++  const models = useSelectedModels();
++
++  const steps = stepsFor(form.category, askCategory);
++  const step = steps[Math.min(index, steps.length - 1)];
++
++  const update: UpdateForm = (key, value) => {
++    setForm((f) => ({ ...f, [key]: value }));
++    setBlocked(null);
++  };
++
++  /** Passe à l'étape suivante seulement si l'étape actuelle est complète. */
++  const next = (): boolean => {
++    const err = validate(step, form, models.length);
++    if (err) {
++      setBlocked((b) => ({ msg: err, count: (b?.count ?? 0) + 1 }));
++      return false;
++    }
++    setBlocked(null);
++    setIndex((i) => Math.min(i + 1, steps.length - 1));
++    return true;
++  };
++
++  const prev = () => {
++    setBlocked(null);
++    setIndex((i) => Math.max(0, i - 1));
++  };
++
++  return { form, update, steps, step, index: steps.indexOf(step), blocked, next, prev, models };
++}
+diff --git a/src/pages/Request.tsx b/src/pages/Request.tsx
+new file mode 100644
+index 0000000..53e4aa3
+--- /dev/null
++++ b/src/pages/Request.tsx
+@@ -0,0 +1,149 @@
++import { useState } from 'react';
++import { Link } from 'react-router-dom';
++import AppShell from '@/components/layout/AppShell';
++import AssistantBubble from '@/assistant/AssistantBubble';
++import SwipeStepper from '@/components/swipe/SwipeStepper';
++import StepView from '@/features/request/StepView';
++import { useRequestForm } from '@/features/request/useRequestForm';
++import { STEP_MESSAGES, REQUEST_MESSAGES } from '@/features/request/stepMessages';
++import { submitRequest, whatsappUrlFor } from '@/features/request/requestService';
++import { clearModels } from '@/features/request/selectedModels';
++
++type Status = 'idle' | 'sending' | 'done' | 'error';
++
++export default function Request() {
++  const { form, update, steps, step, index, blocked, next, prev, models } = useRequestForm();
++  const [status, setStatus] = useState<Status>('idle');
++  const [progress, setProgress] = useState({ done: 0, total: 0 });
++  const [sentUrl, setSentUrl] = useState('');
++
++  const submit = async () => {
++    setStatus('sending');
++    setProgress({ done: 0, total: 0 });
++    try {
++      const id = await submitRequest(form, models, (done, total) => setProgress({ done, total }));
++      setSentUrl(whatsappUrlFor(form, models, id));
++      clearModels();
++      setStatus('done');
++    } catch {
++      setStatus('error');
++    }
++  };
++
++  if (status === 'done') {
++    return (
++      <AppShell>
++        <div className="flex w-full max-w-xl flex-col items-center gap-4 text-center">
++          <h1 className="font-display text-3xl">Demande enregistrée</h1>
++          <AssistantBubble message={REQUEST_MESSAGES.done} id="done" />
++          <a
++            href={sentUrl}
++            target="_blank"
++            rel="noreferrer"
++            className="rounded-full bg-leaf px-8 py-4 text-lg font-bold text-ink shadow-md"
++          >
++            Continuer sur WhatsApp
++          </a>
++          <Link to="/" className="font-bold text-brand-deep underline">
++            Retour à l’accueil
++          </Link>
++        </div>
++      </AppShell>
++    );
++  }
++
++  const isReview = step === 'review';
++  const sending = status === 'sending';
++  const sendInfo = sending
++    ? progress.total > 0
++      ? `Envoi des fichiers : ${progress.done} / ${progress.total}…`
++      : 'Envoi en cours…'
++    : undefined;
++
++  const message =
++    status === 'error'
++      ? REQUEST_MESSAGES.error
++      : sending
++        ? REQUEST_MESSAGES.sending
++        : blocked
++          ? {
++              title: blocked.count >= 2 ? 'Un instant !' : 'Il manque quelque chose',
++              text:
++                blocked.count >= 2
++                  ? `${blocked.msg} Je ne peux pas vous laisser avancer sans cela : remplissez ce champ, ou revenez en arrière si vous voulez revoir l’étape précédente.`
++                  : blocked.msg,
++            }
++          : STEP_MESSAGES[step];
++  const bubbleId = `${status}-${step}-${blocked?.count ?? 0}`;
++
++  return (
++    <AppShell>
++      <div className="flex h-full w-full max-w-3xl flex-col gap-2 py-1">
++        <div className="flex items-center gap-3">
++          <span className="text-sm font-bold">
++            Étape {index + 1} sur {steps.length}
++          </span>
++          <div className="h-2.5 flex-1 rounded-full bg-brand-soft">
++            <div className="h-2.5 rounded-full bg-brand-deep transition-all" style={{ width: `${((index + 1) / steps.length) * 100}%` }} />
++          </div>
++        </div>
++
++        <SwipeStepper
++          index={index}
++          onSwipeNext={() => !sending && !isReview && next()}
++          onSwipePrev={() => !sending && prev()}
++          className="min-h-0 flex-1"
++        >
++          {steps.map((id) => (
++            <StepView
++              key={id}
++              id={id}
++              form={form}
++              update={update}
++              models={models}
++              blocked={id === step ? blocked : null}
++              sendInfo={id === 'review' ? sendInfo : undefined}
++            />
++          ))}
++        </SwipeStepper>
++
++        <div className="flex items-center justify-between gap-2">
++          <button
++            type="button"
++            onClick={prev}
++            disabled={index === 0 || sending}
++            className="rounded-full border-2 border-brand-deep bg-white px-5 py-2.5 font-bold text-brand-deep disabled:opacity-40"
++          >
++            ← Retour
++          </button>
++          {status === 'error' && (
++            <a
++              href={whatsappUrlFor(form, models, null)}
++              target="_blank"
++              rel="noreferrer"
++              className="rounded-full bg-leaf px-4 py-2.5 text-sm font-bold text-ink"
++            >
++              Envoyer sur WhatsApp sans les fichiers
++            </a>
++          )}
++          {isReview ? (
++            <button
++              type="button"
++              onClick={submit}
++              disabled={sending}
++              className="rounded-full bg-brand-deep px-6 py-3 font-bold text-white disabled:opacity-60"
++            >
++              {sending ? 'Envoi…' : status === 'error' ? 'Réessayer' : 'Envoyer ma demande'}
++            </button>
++          ) : (
++            <button type="button" onClick={next} className="rounded-full bg-brand-deep px-6 py-3 font-bold text-white">
++              Suivant →
++            </button>
++          )}
++        </div>
++
++        <AssistantBubble message={message} id={bubbleId} compact />
++      </div>
++    </AppShell>
++  );
++}
+diff --git a/src/styles/index.css b/src/styles/index.css
+index 66a23f8..3519156 100644
+--- a/src/styles/index.css
++++ b/src/styles/index.css
+@@ -34,3 +34,12 @@ body {
+ .no-scrollbar::-webkit-scrollbar {
+   display: none;
+ }
++
++@keyframes shake {
++  0%, 100% { transform: translateX(0); }
++  25% { transform: translateX(-8px); }
++  75% { transform: translateX(8px); }
++}
++.animate-shake {
++  animation: shake 0.35s ease-in-out;
++}

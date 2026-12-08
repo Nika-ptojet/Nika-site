@@ -1,18 +1,32 @@
 import { Link } from 'react-router-dom';
 import Avatar from '@/components/brand/Avatar';
-import { useAssistant } from '@/assistant/useAssistant';
-import type { ScreenId } from '@/assistant/messages';
+import { MESSAGES, type AssistantMessage, type ScreenId } from '@/assistant/messages';
 
-export default function AssistantBubble({ screen }: { screen: ScreenId }) {
-  const msg = useAssistant(screen);
+interface Props {
+  /** Écran dont on affiche le message prédéfini (messages.ts)… */
+  screen?: ScreenId;
+  /** …ou un message fourni directement (étapes du formulaire). */
+  message?: AssistantMessage;
+  /** Change à chaque nouveau message pour rejouer l'animation. */
+  id?: string;
+  /** Version réduite pour les écrans chargés. */
+  compact?: boolean;
+}
+
+export default function AssistantBubble({ screen, message, id, compact = false }: Props) {
+  const msg = message ?? (screen ? MESSAGES[screen] : undefined);
+  if (!msg) return null;
 
   return (
-    // key = écran : le message se rejoue à chaque changement d'écran
-    <div key={screen} className="animate-pop flex w-full max-w-2xl flex-col gap-3">
+    <div key={id ?? screen} className="animate-pop flex w-full max-w-2xl flex-col gap-3 self-center">
       <div className="flex items-end gap-3 text-left">
-        <Avatar className="h-16 w-16 shrink-0 md:h-24 md:w-24" />
-        <div className="max-h-[42dvh] overflow-y-auto rounded-3xl border-2 border-brand-soft bg-white px-5 py-4 shadow-lg shadow-brand/20">
-          {msg.title && <p className="mb-1 font-bold">{msg.title}</p>}
+        <Avatar className={compact ? 'h-10 w-10 shrink-0 md:h-16 md:w-16' : 'h-16 w-16 shrink-0 md:h-24 md:w-24'} />
+        <div
+          className={`overflow-y-auto rounded-3xl border-2 border-brand-soft bg-white shadow-lg shadow-brand/20 ${
+            compact ? 'max-h-[20dvh] px-4 py-2 text-sm md:text-base' : 'max-h-[42dvh] px-5 py-4'
+          }`}
+        >
+          {msg.title && <p className="mb-0.5 font-bold">{msg.title}</p>}
           <p className="leading-snug">{msg.text}</p>
           {msg.items && (
             <ul className="mt-2 space-y-1 text-sm leading-snug">
