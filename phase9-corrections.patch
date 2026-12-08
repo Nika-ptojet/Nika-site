@@ -1,0 +1,163 @@
+diff --git a/src/components/layout/SideNav.tsx b/src/components/layout/SideNav.tsx
+index 29dbde9..d3c32d6 100644
+--- a/src/components/layout/SideNav.tsx
++++ b/src/components/layout/SideNav.tsx
+@@ -14,14 +14,14 @@ export default function SideNav() {
+   return (
+     <nav
+       aria-label="Navigation principale"
+-      className="order-2 flex shrink-0 gap-2 overflow-x-auto px-3 py-3 md:order-1 md:w-64 md:flex-col md:overflow-visible md:px-8 md:py-6"
++      className="order-2 flex shrink-0 gap-2 overflow-x-auto px-3 py-3 md:order-1 md:w-72 md:flex-col md:overflow-visible md:px-6 md:py-6"
+     >
+       {ITEMS.map((it) => (
+         <NavLink
+           key={it.to}
+           to={it.to}
+           className={({ isActive }) =>
+-            `flex shrink-0 items-center gap-3 whitespace-nowrap rounded-full border-2 px-4 py-2.5 text-sm font-bold md:text-base ${
++            `flex shrink-0 items-center gap-3 whitespace-nowrap rounded-full border-2 px-4 py-2.5 text-left text-sm font-bold leading-tight md:min-h-12 md:whitespace-normal md:rounded-3xl md:text-[15px] ${
+               isActive ? 'border-brand-deep bg-brand-deep text-white' : 'border-brand-soft bg-white text-ink hover:border-brand'
+             }`
+           }
+diff --git a/src/features/request/ModelPicker.tsx b/src/features/request/ModelPicker.tsx
+new file mode 100644
+index 0000000..4cb2f55
+--- /dev/null
++++ b/src/features/request/ModelPicker.tsx
+@@ -0,0 +1,69 @@
++import { useState } from 'react';
++import { GALLERY_CATEGORIES } from '@/features/gallery/categories';
++import { fileUrl } from '@/features/gallery/galleryService';
++import { useGalleryItems } from '@/features/gallery/useGalleryItems';
++import { toggleModel, type SelectedModel } from '@/features/request/selectedModels';
++import type { Category, GalleryCategory } from '@/types';
++
++// Catégorie de la galerie ouverte par défaut selon la prestation demandée.
++const DEFAULT_CAT: Record<Category, GalleryCategory> = {
++  decoration: 'decoration',
++  evenement: 'evenement',
++  petites_prestations: 'petites_prestations',
++};
++
++/** Le client touche un modèle : il est ajouté (ou retiré) de sa demande. */
++export default function ModelPicker({ category, selected }: { category: Category | null; selected: SelectedModel[] }) {
++  const [cat, setCat] = useState<GalleryCategory>(category ? DEFAULT_CAT[category] : 'decoration');
++  const { items, error } = useGalleryItems(cat);
++
++  return (
++    <div>
++      <p className="mb-1 text-sm font-bold">Choisir dans nos modèles</p>
++      <div className="mb-2 flex flex-wrap gap-1.5">
++        {GALLERY_CATEGORIES.map((c) => (
++          <button
++            key={c.id}
++            type="button"
++            onClick={() => setCat(c.id)}
++            className={`rounded-full px-3 py-1 text-xs font-bold ${cat === c.id ? 'bg-brand-deep text-white' : 'bg-brand-soft text-ink'}`}
++          >
++            {c.label}
++          </button>
++        ))}
++      </div>
++
++      {items === null && <p className="text-sm font-bold text-brand-deep">Chargement des modèles…</p>}
++      {items && items.length === 0 && (
++        <p className="text-sm">{error ? 'Modèles indisponibles pour le moment.' : 'Aucun modèle dans cette catégorie pour l’instant.'}</p>
++      )}
++
++      <div className="grid grid-cols-3 gap-2 md:grid-cols-4">
++        {items?.map((it) => {
++          const on = selected.some((m) => m.id === it.$id);
++          return (
++            <button
++              key={it.$id}
++              type="button"
++              aria-pressed={on}
++              onClick={() => toggleModel({ id: it.$id, title: it.title })}
++              className={`relative aspect-square overflow-hidden rounded-2xl border-4 text-left ${on ? 'border-brand-deep' : 'border-transparent'}`}
++            >
++              {it.media_type === 'video' ? (
++                <video src={fileUrl(it.file_id)} muted playsInline preload="metadata" className="h-full w-full object-cover" />
++              ) : (
++                <img src={fileUrl(it.file_id)} alt={it.title} loading="lazy" className="h-full w-full object-cover" />
++              )}
++              <span className="absolute inset-x-0 bottom-0 truncate bg-white/85 px-1.5 py-0.5 text-[11px] font-bold">{it.title}</span>
++              {on && (
++                <span className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-brand-deep text-sm font-bold text-white">
++                  ✓
++                </span>
++              )}
++            </button>
++          );
++        })}
++      </div>
++    </div>
++  );
++}
+diff --git a/src/features/request/StepView.tsx b/src/features/request/StepView.tsx
+index 0a95045..4f6a432 100644
+--- a/src/features/request/StepView.tsx
++++ b/src/features/request/StepView.tsx
+@@ -1,6 +1,6 @@
+-import { Link } from 'react-router-dom';
+ import Field, { inputClass } from '@/components/ui/Field';
+ import FileDrop from '@/components/ui/FileDrop';
++import ModelPicker from '@/features/request/ModelPicker';
+ import { STEP_MESSAGES } from '@/features/request/stepMessages';
+ import { CATEGORY_LABEL, SERVICES } from '@/features/request/labels';
+ import { summaryLines } from '@/features/request/requestService';
+@@ -69,24 +69,24 @@ export default function StepView({ id, form, update, models, blocked, sendInfo }
+                 placeholder="Couleurs, thème, ambiance…"
+               />
+             </Field>
+-            <div>
+-              <p className="mb-1 text-sm font-bold">Nos modèles choisis</p>
+-              <div className="flex flex-wrap items-center gap-2">
+-                {models.map((m) => (
+-                  <button
+-                    key={m.id}
+-                    type="button"
+-                    onClick={() => toggleModel(m)}
+-                    className="rounded-full bg-brand-soft px-3 py-1.5 text-sm font-bold"
+-                  >
+-                    {m.title} ×
+-                  </button>
+-                ))}
+-                <Link to="/modeles" target="_blank" className="rounded-full border-2 border-brand-deep px-3 py-1.5 text-sm font-bold text-brand-deep">
+-                  Parcourir nos modèles (nouvel onglet)
+-                </Link>
++            {models.length > 0 && (
++              <div>
++                <p className="mb-1 text-sm font-bold">Modèles choisis ({models.length})</p>
++                <div className="flex flex-wrap gap-2">
++                  {models.map((m) => (
++                    <button
++                      key={m.id}
++                      type="button"
++                      onClick={() => toggleModel(m)}
++                      className="rounded-full bg-brand-soft px-3 py-1.5 text-sm font-bold"
++                    >
++                      {m.title} ×
++                    </button>
++                  ))}
++                </div>
+               </div>
+-            </div>
++            )}
++            <ModelPicker category={form.category} selected={models} />
+             <FileDrop
+               label="Vos images d’inspiration (facultatif)"
+               accept="image/*"
+diff --git a/src/features/request/stepMessages.ts b/src/features/request/stepMessages.ts
+index 9135b9b..06532b7 100644
+--- a/src/features/request/stepMessages.ts
++++ b/src/features/request/stepMessages.ts
+@@ -10,7 +10,7 @@ export const STEP_MESSAGES: Record<StepId, AssistantMessage> = {
+   },
+   idea: {
+     title: 'Votre idée',
+-    text: 'Décrivez ce que vous imaginez. Vous pouvez aussi choisir un de nos modèles ou ajouter vos propres images d’inspiration.',
++    text: 'Décrivez ce que vous imaginez. Touchez un de nos modèles pour l’ajouter à votre demande, ou ajoutez vos propres images d’inspiration.',
+   },
+   where_when: {
+     title: 'Lieu, date et heure',

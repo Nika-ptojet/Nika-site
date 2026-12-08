@@ -14,14 +14,14 @@ export default function SideNav() {
   return (
     <nav
       aria-label="Navigation principale"
-      className="order-2 flex shrink-0 gap-2 overflow-x-auto px-3 py-3 md:order-1 md:w-64 md:flex-col md:overflow-visible md:px-8 md:py-6"
+      className="order-2 flex shrink-0 gap-2 overflow-x-auto px-3 py-3 md:order-1 md:w-72 md:flex-col md:overflow-visible md:px-6 md:py-6"
     >
       {ITEMS.map((it) => (
         <NavLink
           key={it.to}
           to={it.to}
           className={({ isActive }) =>
-            `flex shrink-0 items-center gap-3 whitespace-nowrap rounded-full border-2 px-4 py-2.5 text-sm font-bold md:text-base ${
+            `flex shrink-0 items-center gap-3 whitespace-nowrap rounded-full border-2 px-4 py-2.5 text-left text-sm font-bold leading-tight md:min-h-12 md:whitespace-normal md:rounded-3xl md:text-[15px] ${
               isActive ? 'border-brand-deep bg-brand-deep text-white' : 'border-brand-soft bg-white text-ink hover:border-brand'
             }`
           }

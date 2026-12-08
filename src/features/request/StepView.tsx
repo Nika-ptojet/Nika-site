@@ -1,6 +1,6 @@
-import { Link } from 'react-router-dom';
 import Field, { inputClass } from '@/components/ui/Field';
 import FileDrop from '@/components/ui/FileDrop';
+import ModelPicker from '@/features/request/ModelPicker';
 import { STEP_MESSAGES } from '@/features/request/stepMessages';
 import { CATEGORY_LABEL, SERVICES } from '@/features/request/labels';
 import { summaryLines } from '@/features/request/requestService';
@@ -69,24 +69,24 @@ export default function StepView({ id, form, update, models, blocked, sendInfo }
                 placeholder="Couleurs, thème, ambiance…"
               />
             </Field>
-            <div>
-              <p className="mb-1 text-sm font-bold">Nos modèles choisis</p>
-              <div className="flex flex-wrap items-center gap-2">
-                {models.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => toggleModel(m)}
-                    className="rounded-full bg-brand-soft px-3 py-1.5 text-sm font-bold"
-                  >
-                    {m.title} ×
-                  </button>
-                ))}
-                <Link to="/modeles" target="_blank" className="rounded-full border-2 border-brand-deep px-3 py-1.5 text-sm font-bold text-brand-deep">
-                  Parcourir nos modèles (nouvel onglet)
-                </Link>
+            {models.length > 0 && (
+              <div>
+                <p className="mb-1 text-sm font-bold">Modèles choisis ({models.length})</p>
+                <div className="flex flex-wrap gap-2">
+                  {models.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => toggleModel(m)}
+                      className="rounded-full bg-brand-soft px-3 py-1.5 text-sm font-bold"
+                    >
+                      {m.title} ×
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
+            <ModelPicker category={form.category} selected={models} />
             <FileDrop
               label="Vos images d’inspiration (facultatif)"
               accept="image/*"

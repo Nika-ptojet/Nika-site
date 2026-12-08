@@ -10,7 +10,7 @@ export const STEP_MESSAGES: Record<StepId, AssistantMessage> = {
   },
   idea: {
     title: 'Votre idée',
-    text: 'Décrivez ce que vous imaginez. Vous pouvez aussi choisir un de nos modèles ou ajouter vos propres images d’inspiration.',
+    text: 'Décrivez ce que vous imaginez. Touchez un de nos modèles pour l’ajouter à votre demande, ou ajoutez vos propres images d’inspiration.',
   },
   where_when: {
     title: 'Lieu, date et heure',
