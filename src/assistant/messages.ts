@@ -5,6 +5,7 @@ export type ScreenId =
   | 'home'
   | 'gallery.categories'
   | 'gallery.viewer'
+  | 'gallery.empty'
   | 'request.intro'
   | 'request.blocked'
   | 'request.done'
@@ -43,6 +44,9 @@ export const MESSAGES: Record<ScreenId, AssistantMessage> = {
   'gallery.categories': {
     title: 'Nos modèles',
     text: 'Choisissez une catégorie pour découvrir nos réalisations.',
+  },
+  'gallery.empty': {
+    text: 'Nous préparons de nouvelles photos pour cette catégorie. Revenez bientôt, ou choisissez-en une autre.',
   },
   'gallery.viewer': {
     text: 'Glissez vers la gauche pour voir la suite. Un modèle vous plaît ? Ajoutez-le à votre demande.',

@@ -1,0 +1,421 @@
+diff --git a/src/app/router.tsx b/src/app/router.tsx
+index 6e741bb..b0b24c5 100644
+--- a/src/app/router.tsx
++++ b/src/app/router.tsx
+@@ -1,11 +1,12 @@
+ import { createBrowserRouter } from 'react-router-dom';
+ import Home from '@/pages/Home';
+ import ComingSoon from '@/pages/ComingSoon';
++import GalleryCategories from '@/pages/GalleryCategories';
++import GalleryViewer from '@/pages/GalleryViewer';
+ 
+ // Pages encore vides : elles seront remplacées une à une dans les phases suivantes.
+ const PLACEHOLDERS = [
+   { path: '/demande', title: 'Demander une prestation' },
+-  { path: '/modeles', title: 'Nos modèles' },
+   { path: '/histoire', title: 'Histoire de NIKA DECO' },
+   { path: '/faq', title: 'FAQ' },
+   { path: '/partenaires', title: 'Partenaires' },
+@@ -14,5 +15,7 @@ const PLACEHOLDERS = [
+ 
+ export const router = createBrowserRouter([
+   { path: '/', element: <Home /> },
++  { path: '/modeles', element: <GalleryCategories /> },
++  { path: '/modeles/:category', element: <GalleryViewer /> },
+   ...PLACEHOLDERS.map((p) => ({ path: p.path, element: <ComingSoon title={p.title} /> })),
+ ]);
+diff --git a/src/assistant/messages.ts b/src/assistant/messages.ts
+index caac299..2a4c5a0 100644
+--- a/src/assistant/messages.ts
++++ b/src/assistant/messages.ts
+@@ -5,6 +5,7 @@ export type ScreenId =
+   | 'home'
+   | 'gallery.categories'
+   | 'gallery.viewer'
++  | 'gallery.empty'
+   | 'request.intro'
+   | 'request.blocked'
+   | 'request.done'
+@@ -44,6 +45,9 @@ export const MESSAGES: Record<ScreenId, AssistantMessage> = {
+     title: 'Nos modèles',
+     text: 'Choisissez une catégorie pour découvrir nos réalisations.',
+   },
++  'gallery.empty': {
++    text: 'Nous préparons de nouvelles photos pour cette catégorie. Revenez bientôt, ou choisissez-en une autre.',
++  },
+   'gallery.viewer': {
+     text: 'Glissez vers la gauche pour voir la suite. Un modèle vous plaît ? Ajoutez-le à votre demande.',
+   },
+diff --git a/src/components/swipe/SwipeCarousel.tsx b/src/components/swipe/SwipeCarousel.tsx
+new file mode 100644
+index 0000000..dea13b6
+--- /dev/null
++++ b/src/components/swipe/SwipeCarousel.tsx
+@@ -0,0 +1,68 @@
++import { Children, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
++
++interface Props {
++  children: ReactNode;
++  onIndexChange?: (index: number) => void;
++  className?: string;
++}
++
++// Un écran par élément, on glisse vers la gauche (doigt, molette horizontale, flèches ou clavier).
++export default function SwipeCarousel({ children, onIndexChange, className = '' }: Props) {
++  const ref = useRef<HTMLDivElement>(null);
++  const [index, setIndex] = useState(0);
++  const slides = Children.toArray(children);
++  const last = slides.length - 1;
++
++  const go = (i: number) => {
++    const el = ref.current;
++    if (!el) return;
++    const n = Math.max(0, Math.min(last, i));
++    el.scrollTo({ left: n * el.clientWidth, behavior: 'smooth' });
++  };
++
++  const onScroll = () => {
++    const el = ref.current;
++    if (!el || el.clientWidth === 0) return;
++    const i = Math.round(el.scrollLeft / el.clientWidth);
++    if (i !== index) {
++      setIndex(i);
++      onIndexChange?.(i);
++    }
++  };
++
++  const onKey = (e: KeyboardEvent) => {
++    if (e.key === 'ArrowRight') go(index + 1);
++    if (e.key === 'ArrowLeft') go(index - 1);
++  };
++
++  const arrow =
++    'absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-2xl text-brand-deep shadow-md';
++
++  return (
++    <div className={`relative ${className}`}>
++      <div
++        ref={ref}
++        onScroll={onScroll}
++        onKeyDown={onKey}
++        tabIndex={0}
++        className="no-scrollbar flex h-full snap-x snap-mandatory overflow-x-auto outline-none"
++      >
++        {slides.map((s, i) => (
++          <div key={i} className="h-full w-full shrink-0 snap-center">
++            {s}
++          </div>
++        ))}
++      </div>
++      {index > 0 && (
++        <button type="button" aria-label="Précédent" onClick={() => go(index - 1)} className={`${arrow} left-2`}>
++          ‹
++        </button>
++      )}
++      {index < last && (
++        <button type="button" aria-label="Suivant" onClick={() => go(index + 1)} className={`${arrow} right-2`}>
++          ›
++        </button>
++      )}
++    </div>
++  );
++}
+diff --git a/src/features/gallery/categories.ts b/src/features/gallery/categories.ts
+new file mode 100644
+index 0000000..be3797f
+--- /dev/null
++++ b/src/features/gallery/categories.ts
+@@ -0,0 +1,8 @@
++import type { GalleryCategory } from '@/types';
++
++export const GALLERY_CATEGORIES: { id: GalleryCategory; label: string; bg: string }[] = [
++  { id: 'decoration', label: 'Décoration', bg: 'bg-brand' },
++  { id: 'evenement', label: 'Événement', bg: 'bg-sun' },
++  { id: 'fleurs', label: 'Fleurs & bouquets', bg: 'bg-coral' },
++  { id: 'petites_prestations', label: 'Mascotte, cadeaux & coffrets', bg: 'bg-brand-soft' },
++];
+diff --git a/src/features/gallery/galleryService.ts b/src/features/gallery/galleryService.ts
+new file mode 100644
+index 0000000..f551d17
+--- /dev/null
++++ b/src/features/gallery/galleryService.ts
+@@ -0,0 +1,28 @@
++import { BUCKET_FILES, DATABASE_ID, TABLES } from '@/lib/constants';
++import type { GalleryCategory, GalleryItem } from '@/types';
++
++const ENDPOINT = import.meta.env.VITE_APPWRITE_ENDPOINT;
++const PROJECT = import.meta.env.VITE_APPWRITE_PROJECT_ID;
++
++const q = (query: object) => JSON.stringify(query);
++
++/** Lecture publique des réalisations d'une catégorie (la table autorise read("any")). */
++export async function fetchGalleryItems(category: GalleryCategory): Promise<GalleryItem[]> {
++  const params = new URLSearchParams();
++  params.append('queries[]', q({ method: 'equal', attribute: 'category', values: [category] }));
++  params.append('queries[]', q({ method: 'equal', attribute: 'published', values: [true] }));
++  params.append('queries[]', q({ method: 'orderAsc', attribute: 'position' }));
++  params.append('queries[]', q({ method: 'limit', values: [50] }));
++
++  const res = await fetch(`${ENDPOINT}/tablesdb/${DATABASE_ID}/tables/${TABLES.galleryItems}/rows?${params}`, {
++    headers: { 'X-Appwrite-Project': PROJECT },
++  });
++  if (!res.ok) throw new Error(`Galerie indisponible (${res.status})`);
++  const data = (await res.json()) as { rows: GalleryItem[] };
++  return data.rows;
++}
++
++/** URL d'affichage d'un fichier du bucket (image ou vidéo). */
++export function fileUrl(fileId: string): string {
++  return `${ENDPOINT}/storage/buckets/${BUCKET_FILES}/files/${fileId}/view?project=${PROJECT}`;
++}
+diff --git a/src/features/gallery/useGalleryItems.ts b/src/features/gallery/useGalleryItems.ts
+new file mode 100644
+index 0000000..eed0fb2
+--- /dev/null
++++ b/src/features/gallery/useGalleryItems.ts
+@@ -0,0 +1,25 @@
++import { useEffect, useState } from 'react';
++import { fetchGalleryItems } from '@/features/gallery/galleryService';
++import type { GalleryCategory, GalleryItem } from '@/types';
++
++interface State {
++  items: GalleryItem[] | null; // null = chargement en cours
++  error: string | null;
++}
++
++export function useGalleryItems(category: GalleryCategory): State {
++  const [state, setState] = useState<State>({ items: null, error: null });
++
++  useEffect(() => {
++    let alive = true;
++    setState({ items: null, error: null });
++    fetchGalleryItems(category)
++      .then((items) => alive && setState({ items, error: null }))
++      .catch((e: Error) => alive && setState({ items: [], error: e.message }));
++    return () => {
++      alive = false;
++    };
++  }, [category]);
++
++  return state;
++}
+diff --git a/src/features/request/selectedModels.ts b/src/features/request/selectedModels.ts
+new file mode 100644
+index 0000000..dbd43df
+--- /dev/null
++++ b/src/features/request/selectedModels.ts
+@@ -0,0 +1,50 @@
++import { useSyncExternalStore } from 'react';
++
++// Modèles choisis dans la galerie, gardés pour la demande de prestation (phase 5).
++export interface SelectedModel {
++  id: string;
++  title: string;
++}
++
++const KEY = 'nika.selectedModels';
++const listeners = new Set<() => void>();
++
++function read(): SelectedModel[] {
++  try {
++    return JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as SelectedModel[];
++  } catch {
++    return [];
++  }
++}
++
++let cache: SelectedModel[] = read();
++
++function write(next: SelectedModel[]) {
++  cache = next;
++  try {
++    sessionStorage.setItem(KEY, JSON.stringify(next));
++  } catch {
++    /* stockage indisponible : on garde la sélection en mémoire */
++  }
++  listeners.forEach((l) => l());
++}
++
++export function toggleModel(model: SelectedModel) {
++  write(cache.some((m) => m.id === model.id) ? cache.filter((m) => m.id !== model.id) : [...cache, model]);
++}
++
++export function clearModels() {
++  write([]);
++}
++
++export function useSelectedModels(): SelectedModel[] {
++  return useSyncExternalStore(
++    (l) => {
++      listeners.add(l);
++      return () => {
++        listeners.delete(l);
++      };
++    },
++    () => cache,
++  );
++}
+diff --git a/src/pages/GalleryCategories.tsx b/src/pages/GalleryCategories.tsx
+new file mode 100644
+index 0000000..a862222
+--- /dev/null
++++ b/src/pages/GalleryCategories.tsx
+@@ -0,0 +1,25 @@
++import { Link } from 'react-router-dom';
++import AppShell from '@/components/layout/AppShell';
++import AssistantBubble from '@/assistant/AssistantBubble';
++import { GALLERY_CATEGORIES } from '@/features/gallery/categories';
++
++export default function GalleryCategories() {
++  return (
++    <AppShell>
++      <div className="flex w-full max-w-3xl flex-col items-center gap-4">
++        <AssistantBubble screen="gallery.categories" />
++        <div className="grid w-full grid-cols-2 gap-3">
++          {GALLERY_CATEGORIES.map((c) => (
++            <Link
++              key={c.id}
++              to={`/modeles/${c.id}`}
++              className={`flex h-24 items-center justify-center rounded-3xl px-3 text-center font-display text-xl text-ink shadow-md transition hover:scale-[1.02] md:h-32 md:text-2xl ${c.bg}`}
++            >
++              {c.label}
++            </Link>
++          ))}
++        </div>
++      </div>
++    </AppShell>
++  );
++}
+diff --git a/src/pages/GalleryViewer.tsx b/src/pages/GalleryViewer.tsx
+new file mode 100644
+index 0000000..ce7093c
+--- /dev/null
++++ b/src/pages/GalleryViewer.tsx
+@@ -0,0 +1,112 @@
++import { useState } from 'react';
++import { Link, Navigate, useParams } from 'react-router-dom';
++import AppShell from '@/components/layout/AppShell';
++import AssistantBubble from '@/assistant/AssistantBubble';
++import SwipeCarousel from '@/components/swipe/SwipeCarousel';
++import { GALLERY_CATEGORIES } from '@/features/gallery/categories';
++import { fileUrl } from '@/features/gallery/galleryService';
++import { useGalleryItems } from '@/features/gallery/useGalleryItems';
++import { toggleModel, useSelectedModels } from '@/features/request/selectedModels';
++
++interface Slide {
++  id: string;
++  title: string;
++  description?: string;
++  type: 'image' | 'video';
++  url?: string; // absent = emplacement de démonstration
++}
++
++// Affichés uniquement en développement tant que la galerie est vide.
++const DEMO: Slide[] = [1, 2, 3].map((n) => ({ id: `demo-${n}`, title: `Réalisation exemple ${n}`, type: 'image' }));
++
++export default function GalleryViewer() {
++  const { category } = useParams();
++  const cat = GALLERY_CATEGORIES.find((c) => c.id === category);
++  if (!cat) return <Navigate to="/modeles" replace />;
++  return <Viewer key={cat.id} cat={cat} />;
++}
++
++function Viewer({ cat }: { cat: (typeof GALLERY_CATEGORIES)[number] }) {
++  const { items, error } = useGalleryItems(cat.id);
++  const selected = useSelectedModels();
++  const [index, setIndex] = useState(0);
++
++  const real: Slide[] = (items ?? []).map((it) => ({
++    id: it.$id,
++    title: it.title,
++    description: it.description,
++    type: it.media_type,
++    url: fileUrl(it.file_id),
++  }));
++  const slides = real.length > 0 ? real : items && import.meta.env.DEV ? DEMO : [];
++  const current = slides[index];
++  const isSelected = !!current && selected.some((m) => m.id === current.id);
++  const loading = items === null;
++
++  return (
++    <AppShell>
++      <div className="flex w-full max-w-4xl flex-col gap-3">
++        <div className="flex items-center justify-between gap-2">
++          <Link to="/modeles" className="rounded-full border-2 border-brand-deep bg-white px-4 py-2 font-bold text-brand-deep">
++            ← Catégories
++          </Link>
++          <div className="font-display text-lg md:text-2xl">
++            {cat.label}
++            {slides.length > 0 && ` · ${index + 1} / ${slides.length}`}
++          </div>
++        </div>
++
++        {loading && <p className="py-10 text-center font-bold text-brand-deep">Chargement…</p>}
++        {!loading && slides.length === 0 && (
++          <p className="py-10 text-center">
++            {error ? 'Impossible de charger les réalisations pour le moment.' : 'Aucune réalisation dans cette catégorie pour l’instant.'}
++          </p>
++        )}
++
++        {slides.length > 0 && (
++          <>
++            <SwipeCarousel onIndexChange={setIndex} className="h-[32dvh] md:h-[42dvh]">
++              {slides.map((s) => (
++                <div key={s.id} className="flex h-full w-full items-center justify-center px-1">
++                  {!s.url ? (
++                    <div className="flex h-full w-full items-center justify-center rounded-3xl bg-gradient-to-br from-brand-soft to-yellow-100 font-bold text-brand-deep">
++                      {s.title}
++                    </div>
++                  ) : s.type === 'video' ? (
++                    <video src={s.url} controls playsInline preload="metadata" className="h-full max-w-full rounded-3xl bg-black" />
++                  ) : (
++                    <img src={s.url} alt={s.title} loading="lazy" className="h-full max-w-full rounded-3xl object-contain" />
++                  )}
++                </div>
++              ))}
++            </SwipeCarousel>
++
++            <div className="flex flex-wrap items-center justify-between gap-2">
++              <p className="font-bold">{current?.title}</p>
++              <div className="flex gap-2">
++                {selected.length > 0 && (
++                  <Link to="/demande" className="rounded-full bg-ink px-4 py-2.5 text-sm font-bold text-white">
++                    Faire ma demande ({selected.length})
++                  </Link>
++                )}
++                {current && !current.id.startsWith('demo-') && (
++                  <button
++                    type="button"
++                    onClick={() => toggleModel({ id: current.id, title: current.title })}
++                    className={`rounded-full px-5 py-2.5 text-sm font-bold ${
++                      isSelected ? 'bg-leaf text-ink' : 'bg-brand-deep text-white'
++                    }`}
++                  >
++                    {isSelected ? 'Ajouté à ma demande ✓' : 'Ajouter à ma demande'}
++                  </button>
++                )}
++              </div>
++            </div>
++          </>
++        )}
++
++        <AssistantBubble screen={!loading && slides.length === 0 ? 'gallery.empty' : 'gallery.viewer'} />
++      </div>
++    </AppShell>
++  );
++}
+diff --git a/src/styles/index.css b/src/styles/index.css
+index 60e8f27..66a23f8 100644
+--- a/src/styles/index.css
++++ b/src/styles/index.css
+@@ -27,3 +27,10 @@ body {
+ .animate-pop {
+   animation: pop 0.4s ease-out both;
+ }
++
++.no-scrollbar {
++  scrollbar-width: none;
++}
++.no-scrollbar::-webkit-scrollbar {
++  display: none;
++}
