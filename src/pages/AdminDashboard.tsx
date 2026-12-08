@@ -4,9 +4,10 @@ import { useAuth } from '@/features/admin/auth/AuthProvider';
 import RequestsPanel from '@/features/admin/requests/RequestsPanel';
 import NotesPanel from '@/features/admin/notes/NotesPanel';
 import AppointmentsPanel from '@/features/admin/appointments/AppointmentsPanel';
+import GalleryPanel from '@/features/admin/gallery/GalleryPanel';
 import { btnGhost } from '@/features/admin/ui';
 
-type Tab = 'requests' | 'notes' | 'appointments';
+type Tab = 'requests' | 'notes' | 'appointments' | 'gallery';
 
 export default function AdminDashboard() {
   const { user, logout } = useAuth();
@@ -17,6 +18,7 @@ export default function AdminDashboard() {
     { id: 'requests', label: `Demandes${newCount ? ` (${newCount} nouvelle${newCount > 1 ? 's' : ''})` : ''}` },
     { id: 'notes', label: 'Points du jour' },
     { id: 'appointments', label: 'Rappels & prestations' },
+    { id: 'gallery', label: 'Galerie' },
   ];
 
   return (
@@ -46,6 +48,7 @@ export default function AdminDashboard() {
         {tab === 'requests' && <RequestsPanel onNewCount={setNewCount} />}
         {tab === 'notes' && <NotesPanel />}
         {tab === 'appointments' && <AppointmentsPanel />}
+        {tab === 'gallery' && <GalleryPanel />}
       </main>
     </div>
   );
