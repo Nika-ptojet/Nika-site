@@ -41,6 +41,7 @@ export interface Appointment extends Models.Row {
   note?: string;
   done: boolean;
   request_id?: string;
+  visible_to_agents?: boolean;
 }
 
 export interface Suggestion extends Models.Row {
@@ -57,4 +58,14 @@ export interface GalleryItem extends Models.Row {
   description?: string;
   position: number;
   published: boolean;
+}
+
+export interface JournalDay extends Models.Row {
+  date: string; // AAAA-MM-JJ
+  closed: boolean;
+}
+
+export interface JournalNote extends Models.Row {
+  day_id: string;
+  content: string;
 }

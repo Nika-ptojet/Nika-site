@@ -1,6 +1,13 @@
 export const fmtDateTime = (iso: string) =>
   new Date(iso).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 
+export const fmtTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+/** « 2026-12-09 » → « mercredi 9 décembre 2026 » */
+export const fmtDayLong = (day: string) =>
+  new Date(`${day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
 export const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { dateStyle: 'medium' });
 
 /** Numéro utilisable dans wa.me : ajoute l'indicatif du Bénin (229) si le client ne l'a pas saisi. */

@@ -8,6 +8,7 @@ interface AuthCtx {
   user: User | null;
   loading: boolean;
   isAdmin: boolean; // utilisateur portant le label "admin" dans Appwrite
+  isAgent: boolean; // utilisateur portant le label "agent" (lecture des prestations partagées)
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -46,7 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const isAdmin = !!user?.labels?.includes('admin');
-  return <Ctx.Provider value={{ user, loading, isAdmin, login, logout }}>{children}</Ctx.Provider>;
+  const isAgent = !!user?.labels?.includes('agent');
+  return <Ctx.Provider value={{ user, loading, isAdmin, isAgent, login, logout }}>{children}</Ctx.Provider>;
 }
 
 export function useAuth(): AuthCtx {

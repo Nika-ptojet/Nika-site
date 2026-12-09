@@ -9,7 +9,8 @@ import GalleryViewer from '@/pages/GalleryViewer';
 import Request from '@/pages/Request';
 import AdminLogin from '@/pages/AdminLogin';
 import AdminDashboard from '@/pages/AdminDashboard';
-import { AdminRoot, RequireAdmin } from '@/app/AdminRoutes';
+import AgentHome from '@/pages/AgentHome';
+import { AdminRoot, RequireAdmin, RequireAgent } from '@/app/AdminRoutes';
 
 export const router = createBrowserRouter([
   { path: '/', element: <Home /> },
@@ -27,6 +28,21 @@ export const router = createBrowserRouter([
           <RequireAdmin>
             <AdminDashboard />
           </RequireAdmin>
+        ),
+      },
+    ],
+  },
+  {
+    path: '/agent',
+    element: <AdminRoot />,
+    children: [
+      { path: 'login', element: <AdminLogin /> },
+      {
+        index: true,
+        element: (
+          <RequireAgent>
+            <AgentHome />
+          </RequireAgent>
         ),
       },
     ],

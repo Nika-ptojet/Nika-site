@@ -1,0 +1,597 @@
+diff --git a/scripts/setupAppwrite.mjs b/scripts/setupAppwrite.mjs
+index fc73013..d56ce19 100644
+--- a/scripts/setupAppwrite.mjs
++++ b/scripts/setupAppwrite.mjs
+@@ -80,11 +80,14 @@ const TABLES = [
+       s('note', 2000),
+       bool('done', false),
+       s('request_id', 36), // lien optionnel vers une demande
++      bool('visible_to_agents', false), // partagé aux agents de terrain (droit de lecture par ligne)
+     ],
+     indexes: [
+       { key: 'idx_scheduled_at', columns: ['scheduled_at'] },
+       { key: 'idx_done', columns: ['done'] },
++      { key: 'idx_visible_to_agents', columns: ['visible_to_agents'] },
+     ],
++    rowSecurity: true,
+   },
+   {
+     id: 'suggestions',
+@@ -109,8 +112,23 @@ const TABLES = [
+     indexes: [
+       { key: 'idx_category', columns: ['category'] },
+       { key: 'idx_position', columns: ['position'] },
++      { key: 'idx_published', columns: ['published'] },
+     ],
+   },
++  {
++    id: 'journal_days',
++    name: 'Journal : journées',
++    permissions: PERMS.adminOnly,
++    columns: [s('date', 10, true), bool('closed', false)],
++    indexes: [{ key: 'idx_date', columns: ['date'] }],
++  },
++  {
++    id: 'journal_notes',
++    name: 'Journal : notes',
++    permissions: PERMS.adminOnly,
++    columns: [s('day_id', 36, true), s('content', 3000, true)],
++    indexes: [{ key: 'idx_day_id', columns: ['day_id'] }],
++  },
+ ];
+ 
+ const MB = 1024 * 1024;
+@@ -189,7 +207,7 @@ async function main() {
+     console.log(`\nTable ${t.id}`);
+     await ensure('table', () =>
+       api('POST', `/tablesdb/${DB}/tables`, {
+-        tableId: t.id, name: t.name, permissions: t.permissions, rowSecurity: false, enabled: true,
++        tableId: t.id, name: t.name, permissions: t.permissions, rowSecurity: t.rowSecurity ?? false, enabled: true,
+       }),
+     );
+     for (const { t: type, ...c } of t.columns) {
+diff --git a/src/app/AdminRoutes.tsx b/src/app/AdminRoutes.tsx
+index 1501be3..1b1ee0e 100644
+--- a/src/app/AdminRoutes.tsx
++++ b/src/app/AdminRoutes.tsx
+@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
+ import { Navigate, Outlet } from 'react-router-dom';
+ import { AuthProvider, useAuth } from '@/features/admin/auth/AuthProvider';
+ 
+-// Charge l'authentification uniquement pour les pages /admin (le site public n'en a pas besoin).
++// Charge l'authentification uniquement pour /admin et /agent (le site public n'en a pas besoin).
+ export function AdminRoot() {
+   return (
+     <AuthProvider>
+@@ -11,19 +11,32 @@ export function AdminRoot() {
+   );
+ }
+ 
++function NoAccess({ text }: { text: string }) {
++  const { logout } = useAuth();
++  return (
++    <div className="mx-auto max-w-md p-8 text-center">
++      <p className="mb-4 font-bold">{text}</p>
++      <button type="button" onClick={() => void logout()} className="rounded-full bg-ink px-5 py-2.5 font-bold text-white">
++        Se déconnecter
++      </button>
++    </div>
++  );
++}
++
+ export function RequireAdmin({ children }: { children: ReactNode }) {
+-  const { user, loading, isAdmin, logout } = useAuth();
++  const { user, loading, isAdmin, isAgent } = useAuth();
+   if (loading) return <p className="p-8 text-center font-bold">Chargement…</p>;
+   if (!user) return <Navigate to="/admin/login" replace />;
+-  if (!isAdmin) {
+-    return (
+-      <div className="mx-auto max-w-md p-8 text-center">
+-        <p className="mb-4 font-bold">Ce compte n’a pas accès à l’espace administrateur.</p>
+-        <button type="button" onClick={() => void logout()} className="rounded-full bg-ink px-5 py-2.5 font-bold text-white">
+-          Se déconnecter
+-        </button>
+-      </div>
+-    );
+-  }
++  if (isAgent && !isAdmin) return <Navigate to="/agent" replace />;
++  if (!isAdmin) return <NoAccess text="Ce compte n’a pas accès à l’espace administrateur." />;
++  return <>{children}</>;
++}
++
++/** Espace agent : accessible aux agents (et à l'administratrice, pour voir ce que les agents voient). */
++export function RequireAgent({ children }: { children: ReactNode }) {
++  const { user, loading, isAdmin, isAgent } = useAuth();
++  if (loading) return <p className="p-8 text-center font-bold">Chargement…</p>;
++  if (!user) return <Navigate to="/agent/login" replace />;
++  if (!isAgent && !isAdmin) return <NoAccess text="Ce compte n’a pas accès à l’espace agent." />;
+   return <>{children}</>;
+ }
+diff --git a/src/app/router.tsx b/src/app/router.tsx
+index fa2db3f..2a7e041 100644
+--- a/src/app/router.tsx
++++ b/src/app/router.tsx
+@@ -9,7 +9,8 @@ import GalleryViewer from '@/pages/GalleryViewer';
+ import Request from '@/pages/Request';
+ import AdminLogin from '@/pages/AdminLogin';
+ import AdminDashboard from '@/pages/AdminDashboard';
+-import { AdminRoot, RequireAdmin } from '@/app/AdminRoutes';
++import AgentHome from '@/pages/AgentHome';
++import { AdminRoot, RequireAdmin, RequireAgent } from '@/app/AdminRoutes';
+ 
+ export const router = createBrowserRouter([
+   { path: '/', element: <Home /> },
+@@ -31,6 +32,21 @@ export const router = createBrowserRouter([
+       },
+     ],
+   },
++  {
++    path: '/agent',
++    element: <AdminRoot />,
++    children: [
++      { path: 'login', element: <AdminLogin /> },
++      {
++        index: true,
++        element: (
++          <RequireAgent>
++            <AgentHome />
++          </RequireAgent>
++        ),
++      },
++    ],
++  },
+   { path: '/histoire', element: <History /> },
+   { path: '/faq', element: <Faq /> },
+   { path: '/partenaires', element: <Partners /> },
+diff --git a/src/features/admin/appointments/AppointmentsPanel.tsx b/src/features/admin/appointments/AppointmentsPanel.tsx
+index e3d6c08..195b14b 100644
+--- a/src/features/admin/appointments/AppointmentsPanel.tsx
++++ b/src/features/admin/appointments/AppointmentsPanel.tsx
+@@ -1,5 +1,5 @@
+ import { useState } from 'react';
+-import { Query, createRow, deleteRow, updateRow } from '@/features/admin/dataService';
++import { AGENT_READ, Query, createRow, deleteRow, updateRow } from '@/features/admin/dataService';
+ import { useRows } from '@/features/admin/useRows';
+ import { errMsg, fmtDateTime } from '@/features/admin/format';
+ import { Card, ErrorLine, btnDanger, btnGhost, btnPrimary, field } from '@/features/admin/ui';
+@@ -37,6 +37,15 @@ function Item({ a, onChange, setErr }: { a: Appointment; onChange: () => void; s
+           <button type="button" className={a.done ? btnGhost : btnPrimary} onClick={() => void run(() => updateRow(TABLES.appointments, a.$id, { done: !a.done }))}>
+             {a.done ? 'Rouvrir' : 'Marquer fait'}
+           </button>
++          <button
++            type="button"
++            className={btnGhost}
++            onClick={() =>
++              void run(() => updateRow(TABLES.appointments, a.$id, { visible_to_agents: !a.visible_to_agents }, a.visible_to_agents ? [] : AGENT_READ))
++            }
++          >
++            {a.visible_to_agents ? 'Visible agents ✓' : 'Partager aux agents'}
++          </button>
+           <button type="button" className={btnDanger} onClick={() => window.confirm('Supprimer ?') && void run(() => deleteRow(TABLES.appointments, a.$id))}>
+             Supprimer
+           </button>
+@@ -59,6 +68,7 @@ export default function AppointmentsPanel() {
+   const [title, setTitle] = useState('');
+   const [client, setClient] = useState('');
+   const [place, setPlace] = useState('');
++  const [share, setShare] = useState(false);
+   const [when, setWhen] = useState('');
+   const [note, setNote] = useState('');
+   const [err, setErr] = useState('');
+@@ -71,11 +81,12 @@ export default function AppointmentsPanel() {
+         title: title.trim(),
+         scheduled_at: new Date(when).toISOString(),
+         done: false,
++        visible_to_agents: share,
+         ...(client.trim() && { client_name: client.trim() }),
+         ...(place.trim() && { location: place.trim() }),
+         ...(note.trim() && { note: note.trim() }),
+-      });
+-      setTitle(''); setClient(''); setPlace(''); setWhen(''); setNote('');
++      }, share ? AGENT_READ : undefined);
++      setTitle(''); setClient(''); setPlace(''); setWhen(''); setNote(''); setShare(false);
+       await reload();
+     } catch (e) {
+       setErr(errMsg(e));
+@@ -96,6 +107,10 @@ export default function AppointmentsPanel() {
+           <input className={field} placeholder="Lieu (facultatif)" value={place} onChange={(e) => setPlace(e.target.value)} />
+         </div>
+         <textarea rows={2} className={field} placeholder="Note (facultatif)" value={note} onChange={(e) => setNote(e.target.value)} />
++        <label className="flex items-center gap-2 text-sm font-bold">
++          <input type="checkbox" className="h-4 w-4 accent-brand-deep" checked={share} onChange={(e) => setShare(e.target.checked)} />
++          Visible par les agents de terrain
++        </label>
+         <button type="button" className={btnPrimary} onClick={() => void add()}>Ajouter</button>
+       </Card>
+       <ErrorLine text={error || err} />
+diff --git a/src/features/admin/auth/AuthProvider.tsx b/src/features/admin/auth/AuthProvider.tsx
+index d175dea..e0394a8 100644
+--- a/src/features/admin/auth/AuthProvider.tsx
++++ b/src/features/admin/auth/AuthProvider.tsx
+@@ -8,6 +8,7 @@ interface AuthCtx {
+   user: User | null;
+   loading: boolean;
+   isAdmin: boolean; // utilisateur portant le label "admin" dans Appwrite
++  isAgent: boolean; // utilisateur portant le label "agent" (lecture des prestations partagées)
+   login: (email: string, password: string) => Promise<void>;
+   logout: () => Promise<void>;
+ }
+@@ -46,7 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
+   };
+ 
+   const isAdmin = !!user?.labels?.includes('admin');
+-  return <Ctx.Provider value={{ user, loading, isAdmin, login, logout }}>{children}</Ctx.Provider>;
++  const isAgent = !!user?.labels?.includes('agent');
++  return <Ctx.Provider value={{ user, loading, isAdmin, isAgent, login, logout }}>{children}</Ctx.Provider>;
+ }
+ 
+ export function useAuth(): AuthCtx {
+diff --git a/src/features/admin/dataService.ts b/src/features/admin/dataService.ts
+index 224a27c..99b8566 100644
+--- a/src/features/admin/dataService.ts
++++ b/src/features/admin/dataService.ts
+@@ -9,11 +9,16 @@ export async function listRows<T>(tableId: string, queries: string[] = []): Prom
+   return res.rows as unknown as T[];
+ }
+ 
+-export const createRow = (tableId: string, data: Record<string, unknown>) =>
+-  tablesDB.createRow({ databaseId: DATABASE_ID, tableId, rowId: ID.unique(), data });
++/** Droit de lecture donné aux agents sur une ligne précise (la table doit avoir la sécurité par ligne activée). */
++export const AGENT_READ = ['read("label:agent")'];
+ 
+-export const updateRow = (tableId: string, rowId: string, data: Record<string, unknown>) =>
+-  tablesDB.updateRow({ databaseId: DATABASE_ID, tableId, rowId, data });
++/** `permissions` : droits propres à la ligne (en plus de ceux de la table). */
++export const createRow = (tableId: string, data: Record<string, unknown>, permissions?: string[]) =>
++  tablesDB.createRow({ databaseId: DATABASE_ID, tableId, rowId: ID.unique(), data, ...(permissions && { permissions }) });
++
++/** `permissions` : remplace les droits propres à la ligne ([] = aucun droit supplémentaire). Omis = inchangés. */
++export const updateRow = (tableId: string, rowId: string, data: Record<string, unknown>, permissions?: string[]) =>
++  tablesDB.updateRow({ databaseId: DATABASE_ID, tableId, rowId, data, ...(permissions && { permissions }) });
+ 
+ export const deleteRow = (tableId: string, rowId: string) =>
+   tablesDB.deleteRow({ databaseId: DATABASE_ID, tableId, rowId });
+diff --git a/src/features/admin/format.ts b/src/features/admin/format.ts
+index 36dd324..1fb580f 100644
+--- a/src/features/admin/format.ts
++++ b/src/features/admin/format.ts
+@@ -1,6 +1,13 @@
+ export const fmtDateTime = (iso: string) =>
+   new Date(iso).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+ 
++export const fmtTime = (iso: string) =>
++  new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
++
++/** « 2026-12-09 » → « mercredi 9 décembre 2026 » */
++export const fmtDayLong = (day: string) =>
++  new Date(`${day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
++
+ export const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { dateStyle: 'medium' });
+ 
+ /** Numéro utilisable dans wa.me : ajoute l'indicatif du Bénin (229) si le client ne l'a pas saisi. */
+diff --git a/src/features/admin/journal/JournalPanel.tsx b/src/features/admin/journal/JournalPanel.tsx
+new file mode 100644
+index 0000000..ab8b993
+--- /dev/null
++++ b/src/features/admin/journal/JournalPanel.tsx
+@@ -0,0 +1,153 @@
++import { useMemo, useState } from 'react';
++import { Query, createRow, deleteRow, listRows, updateRow } from '@/features/admin/dataService';
++import { useRows } from '@/features/admin/useRows';
++import { errMsg, fmtDayLong, fmtTime } from '@/features/admin/format';
++import { Card, ErrorLine, btnDanger, btnGhost, btnPrimary, field } from '@/features/admin/ui';
++import { TABLES } from '@/lib/constants';
++import type { JournalDay, JournalNote } from '@/types';
++
++const DAY_QUERIES = [Query.orderDesc('date'), Query.limit(100)];
++const today = () => new Date().toLocaleDateString('sv-SE'); // AAAA-MM-JJ, à l'heure locale
++
++// Notes d'une journée : on en ajoute au fil de l'eau tant que la journée est ouverte.
++function DayNotes({ day }: { day: JournalDay }) {
++  const queries = useMemo(() => [Query.equal('day_id', [day.$id]), Query.orderAsc('$createdAt'), Query.limit(200)], [day.$id]);
++  const { rows, loading, error, reload } = useRows<JournalNote>(TABLES.journalNotes, queries);
++  const [text, setText] = useState('');
++  const [err, setErr] = useState('');
++
++  const run = async (fn: () => Promise<unknown>) => {
++    setErr('');
++    try {
++      await fn();
++      await reload();
++    } catch (e) {
++      setErr(errMsg(e));
++    }
++  };
++
++  const add = () =>
++    text.trim() &&
++    run(async () => {
++      await createRow(TABLES.journalNotes, { day_id: day.$id, content: text.trim() });
++      setText('');
++    });
++
++  return (
++    <div className="mt-3 space-y-2 border-t border-brand-soft pt-3">
++      {loading && <p className="text-sm font-bold">Chargement…</p>}
++      {!loading && rows.length === 0 && <p className="text-sm">Aucune note pour cette journée.</p>}
++      {rows.map((n) => (
++        <div key={n.$id} className="flex items-start justify-between gap-3 rounded-xl bg-brand-mist p-3">
++          <div>
++            <p className="whitespace-pre-wrap">{n.content}</p>
++            <p className="text-xs text-ink/70">{fmtTime(n.$createdAt)}</p>
++          </div>
++          {!day.closed && (
++            <button type="button" aria-label="Supprimer la note" className="shrink-0 text-lg font-bold text-berry" onClick={() => void run(() => deleteRow(TABLES.journalNotes, n.$id))}>
++              ×
++            </button>
++          )}
++        </div>
++      ))}
++      {!day.closed && (
++        <div className="space-y-1">
++          <textarea rows={2} className={field} placeholder="Ajouter une note à cette journée…" value={text} onChange={(e) => setText(e.target.value)} />
++          <button type="button" className={btnPrimary} onClick={() => void add()}>Ajouter la note</button>
++        </div>
++      )}
++      <ErrorLine text={error || err} />
++    </div>
++  );
++}
++
++function DayCard({ day, defaultOpen, onChanged }: { day: JournalDay; defaultOpen: boolean; onChanged: () => void }) {
++  const [open, setOpen] = useState(defaultOpen);
++  const [err, setErr] = useState('');
++
++  const run = async (fn: () => Promise<unknown>) => {
++    setErr('');
++    try {
++      await fn();
++      onChanged();
++    } catch (e) {
++      setErr(errMsg(e));
++    }
++  };
++
++  const removeDay = () =>
++    window.confirm('Supprimer cette journée et toutes ses notes ?') &&
++    void run(async () => {
++      const notes = await listRows<JournalNote>(TABLES.journalNotes, [Query.equal('day_id', [day.$id]), Query.limit(500)]);
++      for (const n of notes) await deleteRow(TABLES.journalNotes, n.$id);
++      await deleteRow(TABLES.journalDays, day.$id);
++    });
++
++  return (
++    <Card>
++      <div className="flex flex-wrap items-center justify-between gap-2">
++        <button type="button" onClick={() => setOpen(!open)} className="text-left" aria-expanded={open}>
++          <span className="font-display text-xl capitalize">{fmtDayLong(day.date)}</span>
++          <span className={`ml-2 rounded-full px-3 py-1 text-xs font-bold ${day.closed ? 'bg-brand-soft' : 'bg-sun'}`}>
++            {day.closed ? 'Clôturée' : 'En cours'}
++          </span>
++        </button>
++        <div className="flex gap-2">
++          <button type="button" className={btnGhost} onClick={() => void run(() => updateRow(TABLES.journalDays, day.$id, { closed: !day.closed }))}>
++            {day.closed ? 'Rouvrir' : 'Clôturer'}
++          </button>
++          <button type="button" className={btnDanger} onClick={removeDay}>Supprimer</button>
++        </div>
++      </div>
++      {open && <DayNotes day={day} />}
++      <ErrorLine text={err} />
++    </Card>
++  );
++}
++
++export default function JournalPanel() {
++  const { rows, loading, error, reload } = useRows<JournalDay>(TABLES.journalDays, DAY_QUERIES);
++  const [date, setDate] = useState(today());
++  const [err, setErr] = useState('');
++  const [busy, setBusy] = useState(false);
++
++  // Une nouvelle journée clôture automatiquement celle qui était ouverte.
++  const openNew = async () => {
++    if (!date) return setErr('Choisissez la date de la journée.');
++    setBusy(true);
++    setErr('');
++    try {
++      for (const d of rows.filter((r) => !r.closed)) await updateRow(TABLES.journalDays, d.$id, { closed: true });
++      await createRow(TABLES.journalDays, { date, closed: false });
++      await reload();
++    } catch (e) {
++      setErr(errMsg(e));
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  const current = rows.filter((d) => !d.closed);
++  const past = rows.filter((d) => d.closed);
++
++  return (
++    <div className="space-y-4">
++      <Card className="space-y-2">
++        <p className="font-bold">Nouvelle journée</p>
++        <p className="text-sm">Ouvrir une nouvelle journée clôture celle qui est en cours. Vous pourrez toujours la relire ou la rouvrir.</p>
++        <div className="flex flex-wrap gap-2">
++          <input type="date" className={`${field} w-auto`} value={date} onChange={(e) => setDate(e.target.value)} />
++          <button type="button" disabled={busy} className={btnPrimary} onClick={() => void openNew()}>
++            Ouvrir une nouvelle journée
++          </button>
++        </div>
++      </Card>
++      <ErrorLine text={error || err} />
++      {loading && <p className="font-bold">Chargement…</p>}
++      {current.map((d) => <DayCard key={d.$id} day={d} defaultOpen onChanged={() => void reload()} />)}
++      {past.length > 0 && <h3 className="font-display text-xl">Journées précédentes</h3>}
++      {past.map((d) => <DayCard key={d.$id} day={d} defaultOpen={false} onChanged={() => void reload()} />)}
++      {!loading && rows.length === 0 && !error && <p>Aucune journée pour le moment. Ouvrez la première ci-dessus.</p>}
++    </div>
++  );
++}
+diff --git a/src/lib/constants.ts b/src/lib/constants.ts
+index 052671f..1420081 100644
+--- a/src/lib/constants.ts
++++ b/src/lib/constants.ts
+@@ -8,6 +8,8 @@ export const TABLES = {
+   appointments: 'appointments',
+   suggestions: 'suggestions',
+   galleryItems: 'gallery_items',
++  journalDays: 'journal_days',
++  journalNotes: 'journal_notes',
+ } as const;
+ 
+ // Offre gratuite Appwrite : un seul bucket pour les fichiers clients et la galerie.
+diff --git a/src/pages/AdminDashboard.tsx b/src/pages/AdminDashboard.tsx
+index bbb0e09..d6c54f0 100644
+--- a/src/pages/AdminDashboard.tsx
++++ b/src/pages/AdminDashboard.tsx
+@@ -5,10 +5,11 @@ import RequestsPanel from '@/features/admin/requests/RequestsPanel';
+ import NotesPanel from '@/features/admin/notes/NotesPanel';
+ import AppointmentsPanel from '@/features/admin/appointments/AppointmentsPanel';
+ import GalleryPanel from '@/features/admin/gallery/GalleryPanel';
++import JournalPanel from '@/features/admin/journal/JournalPanel';
+ import SuggestionsPanel from '@/features/admin/suggestions/SuggestionsPanel';
+ import { btnGhost } from '@/features/admin/ui';
+ 
+-type Tab = 'requests' | 'notes' | 'appointments' | 'gallery' | 'suggestions';
++type Tab = 'requests' | 'notes' | 'journal' | 'appointments' | 'gallery' | 'suggestions';
+ 
+ export default function AdminDashboard() {
+   const { user, logout } = useAuth();
+@@ -18,6 +19,7 @@ export default function AdminDashboard() {
+   const tabs: { id: Tab; label: string }[] = [
+     { id: 'requests', label: `Demandes${newCount ? ` (${newCount} nouvelle${newCount > 1 ? 's' : ''})` : ''}` },
+     { id: 'notes', label: 'Points du jour' },
++    { id: 'journal', label: 'Journal' },
+     { id: 'appointments', label: 'Rappels & prestations' },
+     { id: 'gallery', label: 'Galerie' },
+     { id: 'suggestions', label: 'Suggestions' },
+@@ -49,6 +51,7 @@ export default function AdminDashboard() {
+         </nav>
+         {tab === 'requests' && <RequestsPanel onNewCount={setNewCount} />}
+         {tab === 'notes' && <NotesPanel />}
++        {tab === 'journal' && <JournalPanel />}
+         {tab === 'appointments' && <AppointmentsPanel />}
+         {tab === 'gallery' && <GalleryPanel />}
+         {tab === 'suggestions' && <SuggestionsPanel />}
+diff --git a/src/pages/AdminLogin.tsx b/src/pages/AdminLogin.tsx
+index a6ee1e8..c0ef36b 100644
+--- a/src/pages/AdminLogin.tsx
++++ b/src/pages/AdminLogin.tsx
+@@ -5,13 +5,14 @@ import { useAuth } from '@/features/admin/auth/AuthProvider';
+ import { ErrorLine, btnPrimary, field } from '@/features/admin/ui';
+ 
+ export default function AdminLogin() {
+-  const { user, isAdmin, login, loading } = useAuth();
++  const { user, isAdmin, isAgent, login, loading } = useAuth();
+   const [email, setEmail] = useState('');
+   const [password, setPassword] = useState('');
+   const [err, setErr] = useState('');
+   const [busy, setBusy] = useState(false);
+ 
+   if (!loading && user && isAdmin) return <Navigate to="/admin" replace />;
++  if (!loading && user && isAgent) return <Navigate to="/agent" replace />;
+ 
+   const submit = async (e: FormEvent) => {
+     e.preventDefault();
+@@ -30,14 +31,14 @@ export default function AdminLogin() {
+     <div className="flex h-[100dvh] items-center justify-center overflow-y-auto bg-brand-mist p-4">
+       <form onSubmit={(e) => void submit(e)} className="w-full max-w-sm space-y-3 rounded-3xl bg-white p-6 shadow-lg">
+         <Logo />
+-        <h1 className="font-display text-2xl">Espace administrateur</h1>
++        <h1 className="font-display text-2xl">Connexion</h1>
+         <input type="email" required autoComplete="username" className={field} placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
+         <input type="password" required autoComplete="current-password" className={field} placeholder="Mot de passe" value={password} onChange={(e) => setPassword(e.target.value)} />
+         <ErrorLine text={err} />
+         <button type="submit" disabled={busy} className={`${btnPrimary} w-full py-3`}>
+           {busy ? 'Connexion…' : 'Se connecter'}
+         </button>
+-        {user && !isAdmin && <p className="text-sm font-bold text-berry">Ce compte n’a pas le label « admin ».</p>}
++        {user && !isAdmin && !isAgent && <p className="text-sm font-bold text-berry">Ce compte n’a ni le label « admin » ni le label « agent ».</p>}
+       </form>
+     </div>
+   );
+diff --git a/src/pages/AgentHome.tsx b/src/pages/AgentHome.tsx
+new file mode 100644
+index 0000000..d2618cb
+--- /dev/null
++++ b/src/pages/AgentHome.tsx
+@@ -0,0 +1,52 @@
++import Logo from '@/components/brand/Logo';
++import { useAuth } from '@/features/admin/auth/AuthProvider';
++import { Query } from '@/features/admin/dataService';
++import { useRows } from '@/features/admin/useRows';
++import { fmtDateTime } from '@/features/admin/format';
++import { Card, ErrorLine, btnGhost } from '@/features/admin/ui';
++import { TABLES } from '@/lib/constants';
++import type { Appointment } from '@/types';
++
++// Seules les prestations partagées par l'administratrice sont lisibles ici (droit de lecture au niveau de chaque ligne).
++const QUERIES = [Query.equal('visible_to_agents', [true]), Query.orderAsc('scheduled_at'), Query.limit(200)];
++
++function Item({ a }: { a: Appointment }) {
++  return (
++    <Card className={a.done ? 'opacity-60' : ''}>
++      <p className="font-bold">{a.title}</p>
++      <p className="text-sm font-bold text-brand-deep">{fmtDateTime(a.scheduled_at)}</p>
++      {a.location && <p className="text-sm">Lieu : {a.location}</p>}
++      {a.client_name && <p className="text-sm">Client : {a.client_name}</p>}
++    </Card>
++  );
++}
++
++export default function AgentHome() {
++  const { user, logout } = useAuth();
++  const { rows, loading, error } = useRows<Appointment>(TABLES.appointments, QUERIES, 60_000);
++  const upcoming = rows.filter((a) => !a.done);
++  const done = rows.filter((a) => a.done).reverse();
++
++  return (
++    <div className="h-[100dvh] overflow-y-auto bg-brand-mist">
++      <header className="sticky top-0 z-10 border-b-2 border-brand-soft bg-white px-4 py-3">
++        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
++          <Logo />
++          <div className="flex items-center gap-3 text-sm">
++            <span className="hidden md:inline">{user?.email}</span>
++            <button type="button" className={btnGhost} onClick={() => void logout()}>Déconnexion</button>
++          </div>
++        </div>
++      </header>
++      <main className="mx-auto max-w-2xl space-y-3 p-4">
++        <h1 className="font-display text-2xl">Prestations à venir</h1>
++        <ErrorLine text={error} />
++        {loading && <p className="font-bold">Chargement…</p>}
++        {!loading && upcoming.length === 0 && !error && <p>Aucune prestation partagée pour le moment.</p>}
++        {upcoming.map((a) => <Item key={a.$id} a={a} />)}
++        {done.length > 0 && <h2 className="pt-2 font-display text-xl">Déjà réalisées</h2>}
++        {done.map((a) => <Item key={a.$id} a={a} />)}
++      </main>
++    </div>
++  );
++}
+diff --git a/src/types/index.ts b/src/types/index.ts
+index d79bd51..1814352 100644
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -41,6 +41,7 @@ export interface Appointment extends Models.Row {
+   note?: string;
+   done: boolean;
+   request_id?: string;
++  visible_to_agents?: boolean;
+ }
+ 
+ export interface Suggestion extends Models.Row {
+@@ -58,3 +59,13 @@ export interface GalleryItem extends Models.Row {
+   position: number;
+   published: boolean;
+ }
++
++export interface JournalDay extends Models.Row {
++  date: string; // AAAA-MM-JJ
++  closed: boolean;
++}
++
++export interface JournalNote extends Models.Row {
++  day_id: string;
++  content: string;
++}

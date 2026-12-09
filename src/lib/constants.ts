@@ -8,6 +8,8 @@ export const TABLES = {
   appointments: 'appointments',
   suggestions: 'suggestions',
   galleryItems: 'gallery_items',
+  journalDays: 'journal_days',
+  journalNotes: 'journal_notes',
 } as const;
 
 // Offre gratuite Appwrite : un seul bucket pour les fichiers clients et la galerie.

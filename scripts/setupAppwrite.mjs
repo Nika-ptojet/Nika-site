@@ -80,11 +80,14 @@ const TABLES = [
       s('note', 2000),
       bool('done', false),
       s('request_id', 36), // lien optionnel vers une demande
+      bool('visible_to_agents', false), // partagé aux agents de terrain (droit de lecture par ligne)
     ],
     indexes: [
       { key: 'idx_scheduled_at', columns: ['scheduled_at'] },
       { key: 'idx_done', columns: ['done'] },
+      { key: 'idx_visible_to_agents', columns: ['visible_to_agents'] },
     ],
+    rowSecurity: true,
   },
   {
     id: 'suggestions',
@@ -109,7 +112,22 @@ const TABLES = [
     indexes: [
       { key: 'idx_category', columns: ['category'] },
       { key: 'idx_position', columns: ['position'] },
+      { key: 'idx_published', columns: ['published'] },
     ],
+  },
+  {
+    id: 'journal_days',
+    name: 'Journal : journées',
+    permissions: PERMS.adminOnly,
+    columns: [s('date', 10, true), bool('closed', false)],
+    indexes: [{ key: 'idx_date', columns: ['date'] }],
+  },
+  {
+    id: 'journal_notes',
+    name: 'Journal : notes',
+    permissions: PERMS.adminOnly,
+    columns: [s('day_id', 36, true), s('content', 3000, true)],
+    indexes: [{ key: 'idx_day_id', columns: ['day_id'] }],
   },
 ];
 
@@ -189,7 +207,7 @@ async function main() {
     console.log(`\nTable ${t.id}`);
     await ensure('table', () =>
       api('POST', `/tablesdb/${DB}/tables`, {
-        tableId: t.id, name: t.name, permissions: t.permissions, rowSecurity: false, enabled: true,
+        tableId: t.id, name: t.name, permissions: t.permissions, rowSecurity: t.rowSecurity ?? false, enabled: true,
       }),
     );
     for (const { t: type, ...c } of t.columns) {

@@ -5,10 +5,11 @@ import RequestsPanel from '@/features/admin/requests/RequestsPanel';
 import NotesPanel from '@/features/admin/notes/NotesPanel';
 import AppointmentsPanel from '@/features/admin/appointments/AppointmentsPanel';
 import GalleryPanel from '@/features/admin/gallery/GalleryPanel';
+import JournalPanel from '@/features/admin/journal/JournalPanel';
 import SuggestionsPanel from '@/features/admin/suggestions/SuggestionsPanel';
 import { btnGhost } from '@/features/admin/ui';
 
-type Tab = 'requests' | 'notes' | 'appointments' | 'gallery' | 'suggestions';
+type Tab = 'requests' | 'notes' | 'journal' | 'appointments' | 'gallery' | 'suggestions';
 
 export default function AdminDashboard() {
   const { user, logout } = useAuth();
@@ -18,6 +19,7 @@ export default function AdminDashboard() {
   const tabs: { id: Tab; label: string }[] = [
     { id: 'requests', label: `Demandes${newCount ? ` (${newCount} nouvelle${newCount > 1 ? 's' : ''})` : ''}` },
     { id: 'notes', label: 'Points du jour' },
+    { id: 'journal', label: 'Journal' },
     { id: 'appointments', label: 'Rappels & prestations' },
     { id: 'gallery', label: 'Galerie' },
     { id: 'suggestions', label: 'Suggestions' },
@@ -49,6 +51,7 @@ export default function AdminDashboard() {
         </nav>
         {tab === 'requests' && <RequestsPanel onNewCount={setNewCount} />}
         {tab === 'notes' && <NotesPanel />}
+        {tab === 'journal' && <JournalPanel />}
         {tab === 'appointments' && <AppointmentsPanel />}
         {tab === 'gallery' && <GalleryPanel />}
         {tab === 'suggestions' && <SuggestionsPanel />}
