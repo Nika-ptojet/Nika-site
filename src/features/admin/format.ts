@@ -8,6 +8,9 @@ export const fmtTime = (iso: string) =>
 export const fmtDayLong = (day: string) =>
   new Date(`${day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
+/** 150000 → « 150 000 F » */
+export const fmtMoney = (n: number) => `${n.toLocaleString('fr-FR')} F`;
+
 export const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { dateStyle: 'medium' });
 
 /** Numéro utilisable dans wa.me : ajoute l'indicatif du Bénin (229) si le client ne l'a pas saisi. */

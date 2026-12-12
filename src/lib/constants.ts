@@ -10,6 +10,7 @@ export const TABLES = {
   galleryItems: 'gallery_items',
   journalDays: 'journal_days',
   journalNotes: 'journal_notes',
+  cashEntries: 'cash_entries',
 } as const;
 
 // Offre gratuite Appwrite : un seul bucket pour les fichiers clients et la galerie.

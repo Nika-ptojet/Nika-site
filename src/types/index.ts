@@ -69,3 +69,14 @@ export interface JournalNote extends Models.Row {
   day_id: string;
   content: string;
 }
+
+export interface CashEntry extends Models.Row {
+  type: 'entree' | 'sortie';
+  amount: number; // en F CFA
+  reason: string;
+  date: string;
+  request_id?: string;
+  client_name?: string;
+  payment_method?: 'especes' | 'mobile_money' | 'virement' | 'autre';
+  note?: string;
+}

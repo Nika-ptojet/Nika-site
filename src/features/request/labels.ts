@@ -1,4 +1,4 @@
-import type { Category, SmallService } from '@/types';
+import type { Category, ServiceRequest, SmallService } from '@/types';
 
 export const CATEGORY_LABEL: Record<Category, string> = {
   decoration: 'Décoration',
@@ -15,3 +15,7 @@ export const SERVICES: { id: SmallService; label: string }[] = [
 ];
 
 export const SERVICE_LABEL = Object.fromEntries(SERVICES.map((s) => [s.id, s.label])) as Record<SmallService, string>;
+
+/** Intitulé lisible d'une demande (services cochés, sinon type de prestation). */
+export const requestTitle = (r: ServiceRequest): string =>
+  r.small_services?.length ? r.small_services.map((s) => SERVICE_LABEL[s]).join(', ') : CATEGORY_LABEL[r.category];

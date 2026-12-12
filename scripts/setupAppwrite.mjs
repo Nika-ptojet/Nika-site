@@ -129,6 +129,22 @@ const TABLES = [
     columns: [s('day_id', 36, true), s('content', 3000, true)],
     indexes: [{ key: 'idx_day_id', columns: ['day_id'] }],
   },
+  {
+    id: 'cash_entries',
+    name: 'Caisse',
+    permissions: PERMS.adminOnly,
+    columns: [
+      s('type', 10, true), // entree | sortie
+      int('amount', undefined, 0, 1_000_000_000),
+      s('reason', 300, true),
+      dt('date', true),
+      s('request_id', 36),
+      s('client_name', 120),
+      s('payment_method', 20, false, { default: 'especes' }),
+      s('note', 1000),
+    ],
+    indexes: [{ key: 'idx_date', columns: ['date'] }],
+  },
 ];
 
 const MB = 1024 * 1024;
